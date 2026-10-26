@@ -1,0 +1,202 @@
+import Foundation
+import simd
+
+// A training project: one garment worn by one skinned body, the body's pose sequences
+// and the cloth material. Stored as a directory `Name.nclothproject/` with `project.json`
+// plus little-endian binary arrays (see README "File formats"). Units: metres, kilograms,
+// seconds; +Y up.
+
+/// Physical cloth parameters (plane-stress Saint Venant-Kirchhoff membrane, discrete-shell bending).
+public struct ClothMaterial: Codable, Sendable, Equatable {
+    /// Mass per area, kg/m^2 (cotton twill ~0.24, denim ~0.4, nylon ~0.1).
+    public var arealDensity: Float = 0.24
+    /// Membrane stiffness E*t, N/m (Young's modulus times thickness).
+    public var stretchStiffness: Float = 5_000
+    /// Poisson ratio in [0, 0.5).
+    public var poissonRatio: Float = 0.3
+    /// Bending stiffness, N*m (discrete-shell dihedral energy).
+    public var bendingStiffness: Float = 2e-5
+    /// Collision layer thickness against the body, m.
+    public var collisionMargin: Float = 0.003
+    /// Cubic collision penalty stiffness, J/m^3.
+    public var collisionStiffness: Float = 5e6
+    public var gravity: SIMD3<Float> = [0, -9.81, 0]
+
+    public init() {}
+    /// Plane-stress Lame parameters (N/m).
+    public var lame: (lambda: Float, mu: Float) {
+        let nu = poissonRatio
+        return (stretchStiffness * nu / (1 - nu * nu), stretchStiffness / (2 * (1 + nu)))
+    }
+    public func validate() throws {
+        guard arealDensity > 0, stretchStiffness > 0, poissonRatio >= 0, poissonRatio < 0.5, bendingStiffness >= 0,
+              collisionMargin >= 0, collisionStiffness >= 0, gravity.x.isFinite, gravity.y.isFinite, gravity.z.isFinite
+        else { throw ClothProjectError.invalid("material parameters out of range") }
+    }
+}
+
+/// Network and optimisation settings.
+public struct TrainingConfiguration: Codable, Sendable, Equatable {
+    /// Joints whose local rotations drive the garment (6D rotation features each).
+    public var driverJoints: [String] = []
+    /// Learned basis size K (blend shapes the engine applies as morph targets).
+    public var basisSize: Int = 64
+    public var staticHidden: [Int] = [256, 256]
+    public var dynamicHidden: Int = 128
+    /// Pose window length for the dynamic (GRU) branch and the inertia loss.
+    public var window: Int = 8
+    public var batchSize: Int = 16
+    public var learningRate: Float = 1e-3
+    public var staticSteps: Int = 20_000
+    public var dynamicSteps: Int = 20_000
+    public var seed: UInt64 = 1
+    /// Loss weights (dimensionless multipliers on the physical energies).
+    public var weights = LossWeights()
+    public init() {}
+    public func validate(jointNames: Set<String>) throws {
+        guard !driverJoints.isEmpty, Set(driverJoints).count == driverJoints.count,
+              driverJoints.allSatisfy(jointNames.contains) else {
+            throw ClothProjectError.invalid("driver joints must be unique skeleton joints")
+        }
+        guard (1...512).contains(basisSize), !staticHidden.isEmpty, staticHidden.allSatisfy({ (8...2048).contains($0) }),
+              (8...1024).contains(dynamicHidden), (3...64).contains(window), (1...256).contains(batchSize),
+              learningRate > 0, learningRate < 1, staticSteps >= 0, dynamicSteps >= 0 else {
+            throw ClothProjectError.invalid("training configuration out of range")
+        }
+    }
+}
+
+public struct LossWeights: Codable, Sendable, Equatable {
+    public var membrane: Float = 1, bending: Float = 1, gravity: Float = 1, collision: Float = 1, inertia: Float = 1, pinning: Float = 1
+    public init() {}
+}
+
+public struct Skeleton: Sendable, Equatable {
+    public var names: [String]
+    /// Parent index, -1 for the root. Parents precede children.
+    public var parents: [Int32]
+    /// Rest local transform of each joint relative to its parent (column-major).
+    public var restLocal: [simd_float4x4]
+    /// Inverse bind matrix of each joint (mesh space -> joint space at bind).
+    public var inverseBind: [simd_float4x4]
+    public init(names: [String], parents: [Int32], restLocal: [simd_float4x4], inverseBind: [simd_float4x4]) {
+        self.names = names; self.parents = parents; self.restLocal = restLocal; self.inverseBind = inverseBind
+    }
+    public var count: Int { names.count }
+    public func validate() throws {
+        let n = names.count
+        guard n > 0, n <= 65_536, parents.count == n, restLocal.count == n, inverseBind.count == n,
+              Set(names).count == n else { throw ClothProjectError.invalid("skeleton arrays disagree or names repeat") }
+        for (i, p) in parents.enumerated() where p >= Int32(i) || p < -1 {
+            throw ClothProjectError.invalid("joint \(names[i]) has parent \(p): parents must precede children")
+        }
+    }
+}
+
+/// Four influences per vertex, weights summing to one.
+public struct Skin: Sendable, Equatable {
+    public var joints: [SIMD4<UInt16>]
+    public var weights: [SIMD4<Float>]
+    public init(joints: [SIMD4<UInt16>], weights: [SIMD4<Float>]) { self.joints = joints; self.weights = weights }
+    public func validate(vertexCount: Int, jointCount: Int) throws {
+        guard joints.count == vertexCount, weights.count == vertexCount else { throw ClothProjectError.invalid("skin size mismatch") }
+        for i in 0..<vertexCount {
+            let w = weights[i], j = joints[i]
+            guard w.min() >= 0, abs(w.sum() - 1) < 1e-3, (0..<4).allSatisfy({ w[$0] == 0 || Int(j[$0]) < jointCount }) else {
+                throw ClothProjectError.invalid("vertex \(i) has invalid skin weights or joints")
+            }
+        }
+    }
+}
+
+public struct SurfaceMesh: Sendable, Equatable {
+    public var vertices: [SIMD3<Float>]
+    public var triangles: [SIMD3<UInt32>]
+    public var skin: Skin
+    public init(vertices: [SIMD3<Float>], triangles: [SIMD3<UInt32>], skin: Skin) {
+        self.vertices = vertices; self.triangles = triangles; self.skin = skin
+    }
+    public func validate(jointCount: Int, name: String) throws {
+        guard !vertices.isEmpty, !triangles.isEmpty, vertices.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
+            throw ClothProjectError.invalid("\(name) mesh is empty or not finite")
+        }
+        let n = UInt32(vertices.count)
+        for (i, t) in triangles.enumerated() where t.x >= n || t.y >= n || t.z >= n || t.x == t.y || t.y == t.z || t.x == t.z {
+            throw ClothProjectError.invalid("\(name) triangle \(i) is out of range or degenerate")
+        }
+        try skin.validate(vertexCount: vertices.count, jointCount: jointCount)
+    }
+}
+
+/// A sampled body motion: joint local rotations per frame plus the root translation.
+public struct PoseSequence: Sendable, Equatable {
+    public var name: String
+    public var framesPerSecond: Float
+    /// frames x joints, joint-local rotation (replaces the rest local rotation).
+    public var rotations: [simd_quatf]
+    /// Root translation per frame, model space.
+    public var rootTranslations: [SIMD3<Float>]
+    public var frameCount: Int { rootTranslations.count }
+    public init(name: String, framesPerSecond: Float, rotations: [simd_quatf], rootTranslations: [SIMD3<Float>]) {
+        self.name = name; self.framesPerSecond = framesPerSecond; self.rotations = rotations; self.rootTranslations = rootTranslations
+    }
+    public func rotation(frame: Int, joint: Int, jointCount: Int) -> simd_quatf { rotations[frame * jointCount + joint] }
+    public func validate(jointCount: Int) throws {
+        guard framesPerSecond > 0, framesPerSecond <= 1000, frameCount >= 3, rotations.count == frameCount * jointCount else {
+            throw ClothProjectError.invalid("pose sequence \(name) needs >= 3 frames and frames x joints rotations")
+        }
+        for q in rotations where !(abs(simd_length(q.vector) - 1) < 1e-3) {
+            throw ClothProjectError.invalid("pose sequence \(name) has a non-unit rotation")
+        }
+    }
+}
+
+public struct ClothProject: Sendable, Equatable {
+    public var name: String
+    public var skeleton: Skeleton
+    public var body: SurfaceMesh
+    public var garment: SurfaceMesh
+    /// Garment vertices that follow the body exactly (waistband, collar). Optional.
+    public var pinned: [UInt32]
+    public var material: ClothMaterial
+    public var training: TrainingConfiguration
+    public var sequences: [PoseSequence]
+
+    public init(name: String, skeleton: Skeleton, body: SurfaceMesh, garment: SurfaceMesh, pinned: [UInt32] = [],
+                material: ClothMaterial = .init(), training: TrainingConfiguration = .init(), sequences: [PoseSequence]) {
+        self.name = name; self.skeleton = skeleton; self.body = body; self.garment = garment; self.pinned = pinned
+        self.material = material; self.training = training; self.sequences = sequences
+    }
+
+    public func validate() throws {
+        try skeleton.validate()
+        try body.validate(jointCount: skeleton.count, name: "body")
+        try garment.validate(jointCount: skeleton.count, name: "garment")
+        try material.validate()
+        try training.validate(jointNames: Set(skeleton.names))
+        guard !sequences.isEmpty else { throw ClothProjectError.invalid("a project needs at least one pose sequence") }
+        for s in sequences { try s.validate(jointCount: skeleton.count) }
+        guard pinned.allSatisfy({ Int($0) < garment.vertices.count }), Set(pinned).count == pinned.count else {
+            throw ClothProjectError.invalid("pinned vertices out of range or repeated")
+        }
+    }
+
+    /// Lumped per-vertex garment mass, kg (one third of each adjacent triangle's area times density).
+    public func garmentVertexMass() -> [Float] {
+        var mass = [Float](repeating: 0, count: garment.vertices.count)
+        for t in garment.triangles {
+            let a = garment.vertices[Int(t.x)], b = garment.vertices[Int(t.y)], c = garment.vertices[Int(t.z)]
+            let area = 0.5 * simd_length(simd_cross(b - a, c - a)) * material.arealDensity / 3
+            mass[Int(t.x)] += area; mass[Int(t.y)] += area; mass[Int(t.z)] += area
+        }
+        return mass
+    }
+}
+
+public enum ClothProjectError: Error, CustomStringConvertible, Equatable {
+    case invalid(String)
+    case io(String)
+    public var description: String {
+        switch self { case .invalid(let s): "Invalid project: \(s)"; case .io(let s): "Project I/O: \(s)" }
+    }
+}

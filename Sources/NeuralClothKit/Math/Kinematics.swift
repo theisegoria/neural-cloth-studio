@@ -1,0 +1,117 @@
+import Foundation
+import simd
+
+/// Forward kinematics, skinning and pose features (CPU, single precision; deterministic).
+public enum Kinematics {
+    /// Model-space joint transforms for one frame: rest local translation/scale with the
+    /// frame's local rotation; the root additionally takes the frame's root translation.
+    public static func modelTransforms(skeleton: Skeleton, sequence: PoseSequence, frame: Int) -> [simd_float4x4] {
+        let n = skeleton.count
+        var model = [simd_float4x4](repeating: matrix_identity_float4x4, count: n)
+        for j in 0..<n {
+            let rest = skeleton.restLocal[j]
+            let translation = j == 0 ? sequence.rootTranslations[frame] : SIMD3(rest.columns.3.x, rest.columns.3.y, rest.columns.3.z)
+            let scale = SIMD3(simd_length(SIMD3(rest.columns.0.x, rest.columns.0.y, rest.columns.0.z)),
+                              simd_length(SIMD3(rest.columns.1.x, rest.columns.1.y, rest.columns.1.z)),
+                              simd_length(SIMD3(rest.columns.2.x, rest.columns.2.y, rest.columns.2.z)))
+            let r = simd_float3x3(sequence.rotation(frame: frame, joint: j, jointCount: n))
+            let local = simd_float4x4(columns: (SIMD4(r.columns.0 * scale.x, 0), SIMD4(r.columns.1 * scale.y, 0),
+                                                SIMD4(r.columns.2 * scale.z, 0), SIMD4(translation, 1)))
+            let p = Int(skeleton.parents[j])
+            model[j] = p < 0 ? local : model[p] * local
+        }
+        return model
+    }
+
+    /// Skinning matrices (model * inverse bind) for every joint.
+    public static func skinningMatrices(skeleton: Skeleton, model: [simd_float4x4]) -> [simd_float4x4] {
+        zip(model, skeleton.inverseBind).map { $0 * $1 }
+    }
+
+    /// Per-vertex blended 3x4 skin matrix (rows packed as 12 floats: row0, row1, row2).
+    /// Training feeds these as constants: they depend only on the pose, not on the network.
+    public static func blendedSkin(skin: Skin, matrices: [simd_float4x4], into out: inout [Float], offset: Int) {
+        for v in 0..<skin.joints.count {
+            let j = skin.joints[v], w = skin.weights[v]
+            var m = simd_float4x4()
+            for k in 0..<4 where w[k] > 0 { m += matrices[Int(j[k])] * w[k] }
+            let base = offset + 12 * v
+            for row in 0..<3 {
+                out[base + 4 * row + 0] = m.columns.0[row]; out[base + 4 * row + 1] = m.columns.1[row]
+                out[base + 4 * row + 2] = m.columns.2[row]; out[base + 4 * row + 3] = m.columns.3[row]
+            }
+        }
+    }
+
+    /// Linear blend skinning of rest positions (CPU reference and preview).
+    public static func skin(_ rest: [SIMD3<Float>], skin: Skin, matrices: [simd_float4x4]) -> [SIMD3<Float>] {
+        rest.indices.map { v in
+            let j = skin.joints[v], w = skin.weights[v]
+            var p = SIMD4<Float>.zero
+            for k in 0..<4 where w[k] > 0 { p += (matrices[Int(j[k])] * SIMD4(rest[v], 1)) * w[k] }
+            return SIMD3(p.x, p.y, p.z)
+        }
+    }
+
+    /// Continuous 6D rotation representation (first two columns; Zhou et al. CVPR 2019).
+    public static func rotation6D(_ q: simd_quatf) -> [Float] {
+        let m = simd_float3x3(q)
+        return [m.columns.0.x, m.columns.0.y, m.columns.0.z, m.columns.1.x, m.columns.1.y, m.columns.1.z]
+    }
+
+    /// Network input for one frame: 6D rotations of the driver joints, then the root's
+    /// linear velocity and acceleration expressed in the root's own frame (finite differences;
+    /// zero at the sequence start). Length 6 * drivers + 6.
+    public static func features(skeleton: Skeleton, sequence: PoseSequence, frame: Int, drivers: [Int]) -> [Float] {
+        let n = skeleton.count
+        var f: [Float] = []; f.reserveCapacity(6 * drivers.count + 6)
+        for j in drivers { f += rotation6D(sequence.rotation(frame: frame, joint: j, jointCount: n)) }
+        let dt = 1 / sequence.framesPerSecond
+        let r = sequence.rootTranslations
+        let p0 = r[frame], p1 = frame > 0 ? r[frame - 1] : p0, p2 = frame > 1 ? r[frame - 2] : p1
+        let toRoot = simd_float3x3(sequence.rotation(frame: frame, joint: 0, jointCount: n)).transpose
+        let v = toRoot * ((p0 - p1) / dt), a = toRoot * ((p0 - 2 * p1 + p2) / (dt * dt))
+        f += [v.x, v.y, v.z, a.x, a.y, a.z]
+        return f
+    }
+
+    /// Area-weighted vertex normals.
+    public static func vertexNormals(_ p: [SIMD3<Float>], triangles: [SIMD3<UInt32>]) -> [SIMD3<Float>] {
+        var n = [SIMD3<Float>](repeating: .zero, count: p.count)
+        for t in triangles {
+            let a = Int(t.x), b = Int(t.y), c = Int(t.z)
+            let face = simd_cross(p[b] - p[a], p[c] - p[a])
+            n[a] += face; n[b] += face; n[c] += face
+        }
+        return n.map { simd_length($0) > 0 ? simd_normalize($0) : SIMD3(0, 1, 0) }
+    }
+}
+
+/// Uniform hash grid for nearest-point queries against a point set (posed body vertices).
+public struct NearestPointGrid: Sendable {
+    let cell: Float
+    let points: [SIMD3<Float>]
+    var buckets: [SIMD3<Int32>: [Int32]] = [:]
+    public init(points: [SIMD3<Float>], cellSize: Float) {
+        precondition(cellSize > 0)
+        self.cell = cellSize; self.points = points
+        for (i, p) in points.enumerated() { buckets[key(p), default: []].append(Int32(i)) }
+    }
+    func key(_ p: SIMD3<Float>) -> SIMD3<Int32> { SIMD3(Int32((p.x / cell).rounded(.down)), Int32((p.y / cell).rounded(.down)), Int32((p.z / cell).rounded(.down))) }
+    /// Index of the nearest point; searches expanding shells until a hit is provably nearest.
+    public func nearest(to q: SIMD3<Float>) -> Int {
+        let k = key(q)
+        var best = -1, bestD = Float.infinity
+        for radius in 0..<64 {
+            for dx in -radius...radius { for dy in -radius...radius { for dz in -radius...radius
+                where max(abs(dx), abs(dy), abs(dz)) == radius {
+                    guard let bucket = buckets[k &+ SIMD3(Int32(dx), Int32(dy), Int32(dz))] else { continue }
+                    for i in bucket { let d = simd_distance_squared(points[Int(i)], q); if d < bestD { bestD = d; best = Int(i) } }
+            } } }
+            // Any point in a farther shell is at least radius * cell away.
+            if best >= 0, sqrt(bestD) <= Float(radius) * cell { return best }
+        }
+        if best >= 0 { return best }
+        return points.indices.min { simd_distance_squared(points[$0], q) < simd_distance_squared(points[$1], q) } ?? 0
+    }
+}
