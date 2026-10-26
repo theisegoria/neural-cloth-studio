@@ -2,37 +2,76 @@
 
 # Neural Cloth Studio
 
-Train **neural cloth** for real-time characters on a Mac. You give it a skinned body, a garment and some body motion,
-and it trains a small network that adds pose-dependent wrinkles and dynamics to the garment. The result is cheap
-enough for many characters on screen at once in a game. It's stateless or lightly stateful, so multiplayer needs no
-cloth sync.
+Train **neural cloth** for real-time characters on a Mac. You bring a skinned body, a garment and some animation as
+glTF. Neural Cloth Studio trains a small network that adds pose-dependent wrinkles, folds and sway to the garment.
+The result is cheap enough for many characters on screen at once. It's stateless or lightly stateful, so multiplayer
+needs no cloth sync.
+
+<p align="center"><img src="docs/images/studio.png" width="900" alt="Neural Cloth Studio with the sample shirt and the body-contact overlay"></p>
 
 - **No simulation dataset.** Training is unsupervised. The network minimises the garment's physical energy directly
   (membrane strain, bending, gravity, body collision and inertia), following *Neural Cloth Simulation* (Bertiche,
   Madadi & Escalera, SIGGRAPH Asia 2022) and *SNUG* (Santesteban et al., CVPR 2022).
+- **Bring your own garment.** Import any glTF 2.0 scene (`.glb` or `.gltf`) from Blender, Maya, Houdini or another
+  DCC. The garment can be skinned to the body's rig, or left unskinned, and its weights are transferred from the body.
+  See [Bring your own garment](docs/BRING_YOUR_OWN_GARMENT.md).
 - **Engine-friendly output.** A trained model is a set of K blend shapes in the garment's rest space plus a tiny
   network that weights them from the pose. Any engine with morph targets and skinning can apply it: morph, then
-  skin.
-- **Apple-native, zero dependencies.** It trains on the GPU with MetalPerformanceShadersGraph, uses Accelerate on the
-  CPU and SwiftUI with Liquid Glass for the app. It needs macOS 27 on Apple silicon.
+  skin. You can also bake it over your animations into a glTF with morph targets that Blender, Unreal, Unity, Godot
+  and three.js import directly.
+- **Apple-native, zero dependencies.** It trains on the GPU with Metal Performance Shaders Graph, uses Accelerate on
+  the CPU, and the app uses SwiftUI with Liquid Glass and RealityKit. It needs macOS 27 on Apple silicon.
 
 ## What's included
 | Product | What it is |
 |---|---|
-| **Neural Cloth Studio.app** | A Liquid Glass app. Open a project, tune the material and network, train with live energy charts, and compare the plain-skinned and neural garment in a 3D viewport. |
-| `neural-cloth` | The CLI: `demo`, `inspect`, `train`, `evaluate`. |
-| `NeuralClothKit` | The library: project format, physics energies, MPSGraph trainer and model format. |
+| **Neural Cloth Studio.app** | A Liquid Glass app. Import a scene, tune the fabric and the network, train with live energy charts, then compare plain skinning and neural cloth in a 3D viewport with stretch and body-contact overlays. |
+| `neural-cloth` | The CLI: `scene`, `import`, `demo`, `inspect`, `train`, `evaluate`, `export-gltf`. |
+| `NeuralClothKit` | The Swift library: glTF import and export, the project format, physics energies, the MPSGraph trainer and the model format. |
+| `Samples/` | `Shirt.glb`, a mannequin in a loose T-shirt with two motions, and the headless Blender script that builds it. |
 
-The app icon is an Icon Composer document, `Resources/NeuralClothStudio.icon`. `Scripts/make-app.sh` compiles it with `actool`, so it gets the Liquid Glass light, dark, clear and tinted appearances.
+The app opens with two samples: a demo sleeve that's already trained, and the sample shirt.
 
-## Quick start
+## Install
+Download the DMG from [Releases](https://github.com/theisegoria/neural-cloth-studio/releases) and drag the app to
+Applications. The `neural-cloth` tool is in the DMG's *Command Line Tool* folder; copy it to a folder on your `PATH`.
+If a build isn't notarized, right-click the app and choose **Open** the first time.
+
+## Build from source
+Open `Neural Cloth Studio.xcodeproj` in Xcode 27 and run the **Neural Cloth Studio** scheme. Debug and Release builds
+sign to run locally, so you don't need a team. The scheme also builds the CLI, and its tests run the library tests and
+a UI screenshot tour. Without Xcode's IDE:
+
 ```sh
-Scripts/make-app.sh                              # builds the app and the CLI into ./build
-build/neural-cloth demo Sleeve.nclothproject     # a two-bone arm wearing a sleeve
-build/neural-cloth train Sleeve.nclothproject -o Sleeve.nclothmodel
-build/neural-cloth evaluate Sleeve.nclothproject Sleeve.nclothmodel
-open "build/Neural Cloth Studio.app"
+Scripts/make-app.sh                                   # SwiftPM build of the app and the CLI into ./build
+swift test                                            # library tests
+Scripts/release.sh "Developer ID Application: NAME (TEAMID)" [--notary-profile PROFILE]   # signed DMG
 ```
+
+The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run
+`xcodegen generate` after you add files.
+
+## Quick start (CLI)
+```sh
+neural-cloth scene Samples/Shirt.glb                        # list meshes and animations
+neural-cloth import Samples/Shirt.glb -o Shirt.nclothproject
+neural-cloth train Shirt.nclothproject -o Shirt.nclothmodel  # Ctrl-C stops and keeps the model so far
+neural-cloth evaluate Shirt.nclothproject Shirt.nclothmodel  # energy per frame vs plain skinning
+neural-cloth export-gltf Shirt.nclothproject Shirt.nclothmodel -o Shirt-neural.glb
+```
+
+## Using a trained model in an engine
+Each frame:
+1. Build the feature vector: the 6D rotation (the first two columns of the rotation matrix) of each driver joint,
+   then the root's velocity and acceleration in its own frame.
+2. Normalise it with the model's feature mean and scale.
+3. Run the static MLP (ReLU hidden layers) and, if the model has dynamics, one GRU step plus its output head. Add the
+   two to get the K blend weights.
+4. Set the weights on the K morph targets, then skin as usual.
+
+The network is a few hundred thousand multiply-adds, small enough to run on the CPU per character, or batched on the
+GPU. For cutscenes or tools that only play baked animation, `export-gltf` writes the weights as a morph-weight track,
+so no runtime is needed.
 
 ## Method
 Pose features are the 6D rotations of the driver joints, plus the root's body-frame velocity and acceleration. Two
@@ -60,16 +99,16 @@ The energy terms are:
 
 ## Results on the demo sleeve
 The built-in demo is a two-bone arm wearing a 1,176-vertex sleeve through an elbow flexion. A short schedule of
-3,000 static and 1,000 dynamic steps trained in 64 s on an M5 MacBook Pro. Mean energy per frame over the 120-frame
+4,000 static and 2,000 dynamic steps (the demo's own schedule) trained in 83 s on an M5 MacBook Pro. Mean energy per frame over the 120-frame
 sequence:
 
 | Term | Plain skinning | Neural cloth |
 |---|---|---|
-| Membrane | 7.00 J | 0.37 J |
+| Membrane | 7.00 J | 0.42 J |
 | Bending | 0.003 J | 0.25 J |
 | Gravity | 0.015 J | 0.015 J |
-| Collision | 19,081 J | 6.8 J |
-| **Total** | **19,088 J** | **7.4 J** |
+| Collision | 19,081 J | 7.1 J |
+| **Total** | **19,088 J** | **7.8 J** |
 
 Plain skinning drives the sleeve deep into the arm at the elbow. The trained network lifts it out and spends a little
 bending energy on the folds that result. Reproduce it with `neural-cloth evaluate`. The default schedule is 20,000 + 20,000 steps.
@@ -81,7 +120,9 @@ bending energy on the folds that result. Reproduce it with `neural-cloth evaluat
   (V×4);
 - `garment.pinned.u32`: optional;
 - `pose.<i>.rotations.f32`: frames × joints × quaternion xyzw (joint-local);
-- `pose.<i>.root.f32`: frames × 3.
+- `pose.<i>.root.f32`: frames × 3;
+- `pose.<i>.translations.f32`: optional frames × joints × 3 local joint translations, for rigs that move joints below the root;
+- `model.nclothmodel`: the trained model, when the app saved one with the project.
 
 Units are metres, kilograms and seconds, with +Y up. Parents precede children in the skeleton.
 

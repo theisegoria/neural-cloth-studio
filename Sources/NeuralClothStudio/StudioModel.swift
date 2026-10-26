@@ -58,16 +58,16 @@ enum FabricPreset: String, CaseIterable, Identifiable {
     }
 }
 
+/// Samples shipped in the app bundle (Xcode and Scripts/make-app.sh copy Resources/ there);
+/// `swift run` falls back to the source tree.
 enum StudioResources {
-    static var bundle: Bundle {
-        #if SWIFT_PACKAGE
-        Bundle.module
-        #else
-        Bundle.main
-        #endif
+    static var sampleShirt: URL? { url("Shirt", "glb") }
+    static var demoModel: URL? { url("DemoSleeve", "nclothmodel") }
+    private static func url(_ name: String, _ ext: String) -> URL? {
+        if let url = Bundle.main.url(forResource: name, withExtension: ext) { return url }
+        let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Resources/\(name).\(ext)")
+        return FileManager.default.fileExists(atPath: source.path) ? source : nil
     }
-    static var sampleShirt: URL? { bundle.url(forResource: "Shirt", withExtension: "glb") }
-    static var demoModel: URL? { bundle.url(forResource: "DemoSleeve", withExtension: "nclothmodel") }
 }
 
 @MainActor @Observable
