@@ -8,6 +8,10 @@ import simd
 //   neural-cloth train <project> -o <model.nclothmodel>    train (Ctrl-C stops and saves)
 //       [--static-steps N] [--dynamic-steps N] [--batch N] [--window N] [--lr X] [--basis K] [--report N]
 //   neural-cloth evaluate <project> <model>                energy of the trained garment vs plain skinning
+//   neural-cloth scene <scene.glb>                         list a glTF file's meshes and animations
+//   neural-cloth import <scene.glb> -o <out.nclothproject> build a project from a glTF scene
+//       [--body NAME] [--garment NAME] [--clips A,B] [--fps N] [--name NAME]
+//   neural-cloth export-gltf <project> [model] -o <out.glb> the rig, body and garment (+ baked model) as glTF
 
 let usage = """
 usage: neural-cloth demo <out.nclothproject>
@@ -15,6 +19,10 @@ usage: neural-cloth demo <out.nclothproject>
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
+       neural-cloth scene <scene.glb|scene.gltf>
+       neural-cloth import <scene.glb|scene.gltf> -o <out.nclothproject> [--body NAME] [--garment NAME]
+                           [--clips NAME,NAME] [--fps N] [--name NAME]
+       neural-cloth export-gltf <project.nclothproject> [model.nclothmodel] -o <out.glb> [--body yes|no]
 """
 
 struct Arguments {
@@ -63,40 +71,31 @@ func inspect(_ project: ClothProject) {
 
 /// Mean per-frame energy of the garment over every frame: plain skinning vs the model.
 func evaluate(_ project: ClothProject, _ model: NeuralClothModel) throws {
-    guard model.header.garmentVertices == project.garment.vertices.count else { throw CLIError("model and project garments differ") }
-    let rest = ClothRest(project: project)
-    let drivers = model.header.driverJoints.map { project.skeleton.names.firstIndex(of: $0)! }
-    var baseline = ClothEnergy.Terms(), trained = ClothEnergy.Terms(), frames = 0
-    for seq in project.sequences {
-        var state: [Float] = []
-        for f in 0..<seq.frameCount {
-            let matrices = Kinematics.skinningMatrices(skeleton: project.skeleton, model: Kinematics.modelTransforms(skeleton: project.skeleton, sequence: seq, frame: f))
-            let base = Kinematics.skin(project.garment.vertices, skin: project.garment.skin, matrices: matrices)
-            let body = Kinematics.skin(project.body.vertices, skin: project.body.skin, matrices: matrices)
-            let normals = Kinematics.vertexNormals(body, triangles: project.body.triangles)
-            let grid = NearestPointGrid(points: body, cellSize: 0.02)
-            let nearest = base.map { grid.nearest(to: $0) }
-            let (w, next) = model.step(features: Kinematics.features(skeleton: project.skeleton, sequence: seq, frame: f, drivers: drivers), state: state)
-            state = next
-            let displaced = zip(project.garment.vertices, model.displacement(weights: w)).map { $0 + $1 }
-            let posed = Kinematics.skin(displaced, skin: project.garment.skin, matrices: matrices)
-            for (out, positions) in [(0, base), (1, posed)] {
-                let e = ClothEnergy.evaluate(project: project, rest: rest, positions: positions,
-                                             bodyPoints: nearest.map { body[$0] }, bodyNormals: nearest.map { normals[$0] })
-                if out == 0 { add(&baseline, e) } else { add(&trained, e) }
-            }
-            frames += 1
-        }
+    let e = try ClothEvaluation.evaluate(project: project, model: model)
+    func row(_ name: String, _ a: Double, _ b: Double) { print(String(format: "  %-10@ %14.6f %14.6f", name as NSString, a, b)) }
+    print("mean energy per frame over \(e.frames) frames (J)      skinned        trained")
+    row("membrane", e.skinned.membrane, e.neural.membrane); row("bending", e.skinned.bending, e.neural.bending)
+    row("gravity", e.skinned.gravity, e.neural.gravity); row("collision", e.skinned.collision, e.neural.collision)
+    row("total", e.skinned.total, e.neural.total)
+}
+
+/// A mesh object chosen by name (exact, then case-insensitive) or node number.
+func object(_ query: String, in summary: GLTFSceneSummary) throws -> Int {
+    if let o = summary.objects.first(where: { $0.name == query }) ?? summary.objects.first(where: { $0.name.lowercased() == query.lowercased() }) { return o.id }
+    if let i = Int(query), summary.objects.contains(where: { $0.id == i }) { return i }
+    throw CLIError("no mesh named \(query); run `neural-cloth scene` to list them")
+}
+
+func describe(_ summary: GLTFSceneSummary) {
+    print("meshes:")
+    for o in summary.objects {
+        let role = o.id == summary.suggestedBody ? "  <- body" : o.id == summary.suggestedGarment ? "  <- garment" : ""
+        let name = o.name.padding(toLength: max(28, o.name.count), withPad: " ", startingAt: 0)
+        print("  \(name) \(String(format: "%8d vertices %8d triangles", o.vertexCount, o.triangleCount))  \(o.isSkinned ? "skinned" : "unskinned")\(role)")
     }
-    func add(_ a: inout ClothEnergy.Terms, _ b: ClothEnergy.Terms) {
-        a.membrane += b.membrane; a.bending += b.bending; a.gravity += b.gravity; a.collision += b.collision
-    }
-    let n = Double(frames)
-    func row(_ name: String, _ a: Double, _ b: Double) { print(String(format: "  %-10@ %14.6f %14.6f", name as NSString, a / n, b / n)) }
-    print("mean energy per frame over \(frames) frames (J)      skinned        trained")
-    row("membrane", baseline.membrane, trained.membrane); row("bending", baseline.bending, trained.bending)
-    row("gravity", baseline.gravity, trained.gravity); row("collision", baseline.collision, trained.collision)
-    row("total", baseline.total, trained.total)
+    print("animations:")
+    for c in summary.clips { print("  \(c.name.padding(toLength: max(28, c.name.count), withPad: " ", startingAt: 0)) \(String(format: "%6.2f s", c.duration))") }
+    if summary.clips.isEmpty { print("  (none)") }
 }
 
 func run() throws {
@@ -137,6 +136,37 @@ func run() throws {
     case "evaluate":
         guard args.positional.count == 2 else { throw CLIError(usage) }
         try evaluate(try ClothProject.load(from: url(args.positional[0])), try NeuralClothModel(data: try Data(contentsOf: url(args.positional[1]))))
+    case "scene":
+        guard let path = args.positional.first else { throw CLIError(usage) }
+        describe(try GLTFImporter.inspect(url(path)))
+    case "import":
+        guard let path = args.positional.first, let output = args.options["-o"] ?? args.options["--output"] else { throw CLIError(usage) }
+        let summary = try GLTFImporter.inspect(url(path))
+        guard let body = try args.options["--body"].map({ try object($0, in: summary) }) ?? summary.suggestedBody else {
+            throw CLIError("no skinned body mesh found; name one with --body")
+        }
+        guard let garment = try args.options["--garment"].map({ try object($0, in: summary) }) ?? summary.suggestedGarment else {
+            throw CLIError("no garment mesh found; name one with --garment")
+        }
+        let clips = try args.options["--clips"].map { list in
+            try list.split(separator: ",").map { name in
+                guard let c = summary.clips.first(where: { $0.name == String(name) }) else { throw CLIError("no animation named \(name)") }
+                return c.id
+            }
+        }
+        let result = try GLTFImporter.importProject(from: url(path), options: GLTFImportOptions(
+            body: body, garment: garment, clips: clips, framesPerSecond: try args.float("--fps") ?? 30, name: args.options["--name"]))
+        for note in result.notes { print("note: \(note)") }
+        try result.project.save(to: url(output))
+        inspect(result.project)
+        print("wrote \(output)")
+    case "export-gltf":
+        guard let path = args.positional.first, let output = args.options["-o"] ?? args.options["--output"] else { throw CLIError(usage) }
+        let project = try ClothProject.load(from: url(path))
+        let model = try args.positional.dropFirst().first.map { try NeuralClothModel(data: try Data(contentsOf: url($0))) }
+        let data = try GLTFExporter.export(project: project, model: model, includeBody: args.options["--body"] != "no")
+        try data.write(to: url(output), options: .atomic)
+        print("wrote \(output) (\(project.sequences.count) animations\(model.map { ", \($0.header.basisSize) morph targets" } ?? ""))")
     default:
         print(usage)
     }

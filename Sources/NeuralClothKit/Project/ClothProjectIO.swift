@@ -10,6 +10,7 @@ import simd
 //   garment.pinned.u32           optional
 //   pose.<i>.rotations.f32       frames x joints x (x, y, z, w)
 //   pose.<i>.root.f32            frames x (x, y, z)
+//   pose.<i>.translations.f32    optional frames x joints x (x, y, z) local joint translations
 public enum ClothProjectFormat {
     public static let schema = "neural-cloth-project/1"
     public static let fileExtension = "nclothproject"
@@ -24,7 +25,7 @@ private struct Manifest: Codable {
     var training: TrainingConfiguration
     var sequences: [SequenceEntry]
     var bodyVertices: Int, bodyTriangles: Int, garmentVertices: Int, garmentTriangles: Int, pinned: Int
-    struct SequenceEntry: Codable { var name: String; var framesPerSecond: Float; var frames: Int }
+    struct SequenceEntry: Codable { var name: String; var framesPerSecond: Float; var frames: Int; var translations: Bool? }
 }
 
 extension ClothProject {
@@ -51,7 +52,9 @@ extension ClothProject {
         for (i, s) in m.sequences.enumerated() {
             let q = try r.float4("pose.\(i).rotations.f32", count: s.frames * jointCount).map { simd_quatf(vector: $0) }
             sequences.append(PoseSequence(name: s.name, framesPerSecond: s.framesPerSecond, rotations: q,
-                                          rootTranslations: try r.float3("pose.\(i).root.f32", count: s.frames)))
+                                          rootTranslations: try r.float3("pose.\(i).root.f32", count: s.frames),
+                                          translations: s.translations == true
+                                              ? try r.float3("pose.\(i).translations.f32", count: s.frames * jointCount) : []))
         }
         let project = ClothProject(name: m.name, skeleton: skeleton,
                                    body: try mesh("body", vertices: m.bodyVertices, triangles: m.bodyTriangles),
@@ -67,7 +70,8 @@ extension ClothProject {
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         let m = Manifest(schema: ClothProjectFormat.schema, name: name, joints: skeleton.names, parents: skeleton.parents,
                          material: material, training: training,
-                         sequences: sequences.map { .init(name: $0.name, framesPerSecond: $0.framesPerSecond, frames: $0.frameCount) },
+                         sequences: sequences.map { .init(name: $0.name, framesPerSecond: $0.framesPerSecond, frames: $0.frameCount,
+                                                                  translations: $0.translations.isEmpty ? nil : true) },
                          bodyVertices: body.vertices.count, bodyTriangles: body.triangles.count,
                          garmentVertices: garment.vertices.count, garmentTriangles: garment.triangles.count, pinned: pinned.count)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -85,6 +89,7 @@ extension ClothProject {
         for (i, s) in sequences.enumerated() {
             try w.write("pose.\(i).rotations.f32", s.rotations.flatMap { [$0.vector.x, $0.vector.y, $0.vector.z, $0.vector.w] })
             try w.write("pose.\(i).root.f32", s.rootTranslations.flatMap { [$0.x, $0.y, $0.z] })
+            if !s.translations.isEmpty { try w.write("pose.\(i).translations.f32", s.translations.flatMap { [$0.x, $0.y, $0.z] }) }
         }
     }
 }

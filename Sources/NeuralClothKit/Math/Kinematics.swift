@@ -3,14 +3,17 @@ import simd
 
 /// Forward kinematics, skinning and pose features (CPU, single precision; deterministic).
 public enum Kinematics {
-    /// Model-space joint transforms for one frame: rest local translation/scale with the
-    /// frame's local rotation; the root additionally takes the frame's root translation.
+    /// Model-space joint transforms for one frame: rest local scale with the frame's local
+    /// rotation; the root takes the frame's root translation, other joints their animated
+    /// translation when the sequence has one and their rest translation otherwise.
     public static func modelTransforms(skeleton: Skeleton, sequence: PoseSequence, frame: Int) -> [simd_float4x4] {
         let n = skeleton.count
         var model = [simd_float4x4](repeating: matrix_identity_float4x4, count: n)
         for j in 0..<n {
             let rest = skeleton.restLocal[j]
-            let translation = j == 0 ? sequence.rootTranslations[frame] : SIMD3(rest.columns.3.x, rest.columns.3.y, rest.columns.3.z)
+            let translation = j == 0 ? sequence.rootTranslations[frame]
+                : sequence.translations.isEmpty ? SIMD3(rest.columns.3.x, rest.columns.3.y, rest.columns.3.z)
+                : sequence.translations[frame * n + j]
             let scale = SIMD3(simd_length(SIMD3(rest.columns.0.x, rest.columns.0.y, rest.columns.0.z)),
                               simd_length(SIMD3(rest.columns.1.x, rest.columns.1.y, rest.columns.1.z)),
                               simd_length(SIMD3(rest.columns.2.x, rest.columns.2.y, rest.columns.2.z)))

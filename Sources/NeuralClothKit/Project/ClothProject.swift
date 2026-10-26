@@ -136,14 +136,24 @@ public struct PoseSequence: Sendable, Equatable {
     public var rotations: [simd_quatf]
     /// Root translation per frame, model space.
     public var rootTranslations: [SIMD3<Float>]
+    /// Optional frames x joints local translations for rigs that animate joints other than the
+    /// root (for example a pelvis under a static root bone). Empty: every non-root joint keeps
+    /// its rest translation. The root's entries are ignored in favour of `rootTranslations`.
+    public var translations: [SIMD3<Float>]
     public var frameCount: Int { rootTranslations.count }
-    public init(name: String, framesPerSecond: Float, rotations: [simd_quatf], rootTranslations: [SIMD3<Float>]) {
+    public init(name: String, framesPerSecond: Float, rotations: [simd_quatf], rootTranslations: [SIMD3<Float>],
+                translations: [SIMD3<Float>] = []) {
         self.name = name; self.framesPerSecond = framesPerSecond; self.rotations = rotations; self.rootTranslations = rootTranslations
+        self.translations = translations
     }
     public func rotation(frame: Int, joint: Int, jointCount: Int) -> simd_quatf { rotations[frame * jointCount + joint] }
     public func validate(jointCount: Int) throws {
         guard framesPerSecond > 0, framesPerSecond <= 1000, frameCount >= 3, rotations.count == frameCount * jointCount else {
             throw ClothProjectError.invalid("pose sequence \(name) needs >= 3 frames and frames x joints rotations")
+        }
+        guard translations.isEmpty || translations.count == frameCount * jointCount,
+              (translations + rootTranslations).allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
+            throw ClothProjectError.invalid("pose sequence \(name) translations must be finite, frames x joints when present")
         }
         for q in rotations where !(abs(simd_length(q.vector) - 1) < 1e-3) {
             throw ClothProjectError.invalid("pose sequence \(name) has a non-unit rotation")
