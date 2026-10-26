@@ -1,3 +1,5 @@
+<p align="center"><img src="Resources/AppIcon-256.png" width="128" alt="Neural Cloth Studio icon"></p>
+
 # Neural Cloth Studio
 
 Train **neural cloth** for real-time characters on a Mac. You give it a skinned body, a garment and some body motion,
@@ -20,6 +22,8 @@ cloth sync.
 | **Neural Cloth Studio.app** | A Liquid Glass app. Open a project, tune the material and network, train with live energy charts, and compare the plain-skinned and neural garment in a 3D viewport. |
 | `neural-cloth` | The CLI: `demo`, `inspect`, `train`, `evaluate`. |
 | `NeuralClothKit` | The library: project format, physics energies, MPSGraph trainer and model format. |
+
+The app icon is an Icon Composer document, `Resources/NeuralClothStudio.icon`. `Scripts/make-app.sh` compiles it with `actool`, so it gets the Liquid Glass light, dark, clear and tinted appearances.
 
 ## Quick start
 ```sh
