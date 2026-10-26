@@ -2,8 +2,8 @@
 # Builds Neural Cloth Studio.app (release) into ./build/ from the SwiftPM product.
 set -euo pipefail
 cd "${0:A:h}/.."
-swift build -c release --product NeuralClothStudio
-swift build -c release --product neural-cloth
+swift build -c release ${JOBS:+--jobs=$JOBS} --product NeuralClothStudio
+swift build -c release ${JOBS:+--jobs=$JOBS} --product neural-cloth
 BIN=$(swift build -c release --show-bin-path)
 APP=build/"Neural Cloth Studio.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

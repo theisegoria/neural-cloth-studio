@@ -31,6 +31,14 @@ struct ContentView: View {
         .alert("Neural Cloth Studio", isPresented: Binding(get: { studio.errorMessage != nil }, set: { if !$0 { studio.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(studio.errorMessage ?? "") }
+        .task {
+            // Scriptable launch for demos and screenshots:
+            //   open "Neural Cloth Studio.app" --args -NCSDemoOnLaunch YES -NCSTrainOnLaunch YES
+            let defaults = UserDefaults.standard
+            guard studio.documents.isEmpty, defaults.bool(forKey: "NCSDemoOnLaunch") else { return }
+            studio.addDemo()
+            if defaults.bool(forKey: "NCSTrainOnLaunch") { studio.startTraining() }
+        }
     }
 }
 
