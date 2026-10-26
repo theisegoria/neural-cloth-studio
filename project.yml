@@ -1,0 +1,149 @@
+# XcodeGen spec for Neural Cloth Studio.xcodeproj (checked in; regenerate with `xcodegen generate`
+# after adding files or targets). The app and the CLI use NeuralClothKit from this package.
+# Debug and Release sign to run locally, so the project builds without a team; Scripts/release.sh
+# signs release builds with a Developer ID.
+name: Neural Cloth Studio
+options:
+  bundleIdPrefix: io.github.theisegoria
+  deploymentTarget:
+    macOS: '27.0'
+  xcodeVersion: '27.1'
+  createIntermediateGroups: true
+  postGenCommand: python3 Scripts/configure-icon-project.py
+packages:
+  NeuralClothStudio:
+    path: .
+settings:
+  base:
+    SWIFT_VERSION: '6.0'
+    MACOSX_DEPLOYMENT_TARGET: '27.0'
+    ARCHS: arm64
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: '-'
+    DEVELOPMENT_TEAM: ''
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    Debug:
+      ENABLE_HARDENED_RUNTIME: NO
+    Release:
+      ENABLE_HARDENED_RUNTIME: YES
+      SWIFT_COMPILATION_MODE: wholemodule
+targets:
+  NeuralClothStudioApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/NeuralClothStudio
+        excludes: [Resources]
+      - path: Sources/NeuralClothStudio/Resources
+        buildPhase: resources
+      - path: Resources/NeuralClothStudio.icon
+        type: file
+        buildPhase: resources
+    dependencies:
+      - package: NeuralClothStudio
+        product: NeuralClothKit
+    settings:
+      base:
+        PRODUCT_NAME: Neural Cloth Studio
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralclothstudio
+        ASSETCATALOG_COMPILER_APPICON_NAME: NeuralClothStudio
+        GENERATE_INFOPLIST_FILE: NO
+        MARKETING_VERSION: 1.0.0
+        CURRENT_PROJECT_VERSION: 1
+    info:
+      path: Support/Info.plist
+      properties:
+        CFBundleDisplayName: Neural Cloth Studio
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.developer-tools
+        NSHumanReadableCopyright: Copyright © 2026 theisegoria. MIT licence.
+        NSHighResolutionCapable: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Neural Cloth Project
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [io.github.theisegoria.neuralcloth.project]
+          - CFBundleTypeName: Neural Cloth Model
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [io.github.theisegoria.neuralcloth.model]
+          - CFBundleTypeName: glTF Scene
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.khronos.gltf.binary, org.khronos.gltf]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: io.github.theisegoria.neuralcloth.project
+            UTTypeDescription: Neural Cloth Project
+            UTTypeConformsTo: [com.apple.package, public.composite-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [nclothproject]
+          - UTTypeIdentifier: io.github.theisegoria.neuralcloth.model
+            UTTypeDescription: Neural Cloth Model
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [nclothmodel]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: org.khronos.gltf.binary
+            UTTypeDescription: glTF Binary Scene
+            UTTypeConformsTo: [public.data, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [glb]
+              public.mime-type: [model/gltf-binary]
+          - UTTypeIdentifier: org.khronos.gltf
+            UTTypeDescription: glTF Scene
+            UTTypeConformsTo: [public.text, public.3d-content]
+            UTTypeTagSpecification:
+              public.filename-extension: [gltf]
+              public.mime-type: [model/gltf+json]
+  NeuralClothCLI:
+    type: tool
+    platform: macOS
+    sources: [Sources/neural-cloth]
+    dependencies:
+      - package: NeuralClothStudio
+        product: NeuralClothKit
+    settings:
+      base:
+        PRODUCT_NAME: neural-cloth
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neural-cloth
+  NeuralClothStudioUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    dependencies:
+      - target: NeuralClothStudioApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neuralclothstudio.uitests
+        TEST_TARGET_NAME: NeuralClothStudioApp
+schemes:
+  Neural Cloth Studio:
+    build:
+      targets:
+        NeuralClothStudioApp: all
+        NeuralClothCLI: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - package: NeuralClothStudio/NeuralClothKitTests
+        - NeuralClothStudioUITests
+    archive:
+      config: Release
+  neural-cloth:
+    build:
+      targets:
+        NeuralClothCLI: all
+    run:
+      config: Debug
+      commandLineArguments:
+        "demo /tmp/Sleeve.nclothproject": true
+    archive:
+      config: Release

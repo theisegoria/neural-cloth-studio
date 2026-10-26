@@ -6,3 +6,4 @@ DerivedData/
 *.nclothmodel
 .DS_Store
 .codebase-memory/
+!Sources/NeuralClothStudio/Resources/*.nclothmodel

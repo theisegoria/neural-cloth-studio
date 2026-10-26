@@ -15,7 +15,8 @@ let package = Package(
     targets: [
         .target(name: "NeuralClothKit", swiftSettings: [.swiftLanguageMode(.v6)]),
         .executableTarget(name: "neural-cloth", dependencies: ["NeuralClothKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
-        .executableTarget(name: "NeuralClothStudio", dependencies: ["NeuralClothKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
+        .executableTarget(name: "NeuralClothStudio", dependencies: ["NeuralClothKit"], resources: [.copy("Resources")],
+                          swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "NeuralClothKitTests", dependencies: ["NeuralClothKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
     ]
 )

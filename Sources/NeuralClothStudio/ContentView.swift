@@ -1,258 +1,349 @@
-import Charts
+import AppKit
 import NeuralClothKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(StudioModel.self) private var studio
+    @State private var dropTargeted = false
 
     var body: some View {
         @Bindable var studio = studio
         NavigationSplitView {
-            List(selection: $studio.selection) {
-                Section("Projects") {
-                    ForEach(studio.documents) { doc in
-                        ProjectRow(document: doc).tag(doc.id)
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 220, ideal: 260)
-            .safeAreaInset(edge: .bottom) {
-                Button { studio.addDemo() } label: { Label("Demo Sleeve", systemImage: "sparkles") }
-                    .buttonStyle(.glass)
-                    .padding(12)
-            }
+            Sidebar()
+                .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
         } detail: {
-            if studio.current != nil {
-                Workspace()
-            } else {
-                ContentUnavailableView("No Project", systemImage: "tshirt", description: Text("Open a .nclothproject or start from the demo sleeve."))
-            }
+            if studio.current != nil { Workspace() } else { WelcomeView() }
         }
+        .sheet(item: $studio.pendingImport) { pending in ImportSheet(pending: pending) }
         .alert("Neural Cloth Studio", isPresented: Binding(get: { studio.errorMessage != nil }, set: { if !$0 { studio.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(studio.errorMessage ?? "") }
-        .task {
-            // Scriptable launch for demos and screenshots:
-            //   open "Neural Cloth Studio.app" --args -NCSDemoOnLaunch YES -NCSTrainOnLaunch YES
-            let defaults = UserDefaults.standard
-            guard studio.documents.isEmpty, defaults.bool(forKey: "NCSDemoOnLaunch") else { return }
-            studio.addDemo()
-            if defaults.bool(forKey: "NCSTrainOnLaunch") { studio.startTraining() }
+        .dropDestination(for: URL.self) { urls, _ in
+            urls.forEach(studio.open)
+            return !urls.isEmpty
+        } isTargeted: { dropTargeted = $0 }
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [10, 7]))
+                    .padding(10)
+                    .allowsHitTesting(false)
+            }
+        }
+        .onOpenURL { studio.open($0) }
+        .task { LaunchOptions.apply(to: studio) }
+    }
+}
+
+/// Scriptable launch for demos, screenshots and UI tests, for example
+///   open "Neural Cloth Studio.app" --args -NCSDemoOnLaunch YES -NCSTrainOnLaunch YES
+enum LaunchOptions {
+    @MainActor static func apply(to studio: StudioModel) {
+        let d = UserDefaults.standard
+        switch d.string(forKey: "NCSAppearance") {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: break
+        }
+        guard studio.documents.isEmpty else { return }
+        if d.bool(forKey: "NCSSampleShirtOnLaunch"), let url = StudioResources.sampleShirt { studio.importDirectly(url) }
+        if d.bool(forKey: "NCSDemoOnLaunch") { studio.addDemo() }
+        if d.object(forKey: "NCSInspector") != nil { studio.showInspector = d.bool(forKey: "NCSInspector") }
+        if let heat = d.string(forKey: "NCSHeatMap").flatMap(HeatMap.init(rawValue:)) { studio.heatMap = heat }
+        if d.object(forKey: "NCSNeural") != nil { studio.showNeural = d.bool(forKey: "NCSNeural") }
+        if d.object(forKey: "NCSFrame") != nil { studio.isPlaying = false; studio.frame = d.integer(forKey: "NCSFrame") }
+        if d.bool(forKey: "NCSShortTraining") {
+            studio.update { $0.training.staticSteps = 600; $0.training.dynamicSteps = 300 }
+        }
+        if d.bool(forKey: "NCSTrainOnLaunch"), studio.current != nil {
+            studio.current?.model = nil
+            studio.startTraining()
+        }
+    }
+}
+
+// MARK: Sidebar
+
+struct Sidebar: View {
+    @Environment(StudioModel.self) private var studio
+
+    var body: some View {
+        @Bindable var studio = studio
+        List(selection: Binding(get: { studio.selection }, set: { studio.select($0) })) {
+            if !studio.documents.isEmpty {
+                Section("Projects") {
+                    ForEach(studio.documents) { doc in
+                        ProjectRow(document: doc)
+                            .tag(doc.id)
+                            .contextMenu {
+                                Button("Close Project", role: .destructive) { studio.close(doc.id) }
+                            }
+                    }
+                }
+            }
+            Section("Samples") {
+                SampleRow(title: "Demo Sleeve", detail: "Two-bone arm · pre-trained", symbol: "hand.wave") { studio.addDemo() }
+                SampleRow(title: "Sample Shirt", detail: "Mannequin in a T-shirt · 2 motions", symbol: "tshirt") { studio.openSampleShirt() }
+            }
+            if !studio.recents.isEmpty {
+                Section("Recent") {
+                    ForEach(studio.recents, id: \.self) { url in
+                        SampleRow(title: url.deletingPathExtension().lastPathComponent, detail: url.deletingLastPathComponent().path(percentEncoded: false)
+                                    .replacingOccurrences(of: NSHomeDirectory(), with: "~"), symbol: "clock") { studio.openProject(url) }
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button { OpenPanels.importScene(studio) } label: {
+                        Label("Import glTF", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.glassProminent)
+                    Button { OpenPanels.open(studio) } label: { Image(systemName: "folder") }
+                        .buttonStyle(.glass)
+                        .help("Open a project, scene or model")
+                }
+                .controlSize(.large)
+            }
+            .padding(12)
         }
     }
 }
 
 struct ProjectRow: View {
+    @Environment(StudioModel.self) private var studio
     let document: StudioDocument
+
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: document.model == nil ? "tshirt" : "tshirt.fill")
-                .font(.title3).foregroundStyle(.tint).frame(width: 28)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(document.project.name).font(.headline)
-                Text("\(document.project.garment.vertices.count.formatted()) vertices · \(document.model == nil ? "untrained" : "trained")")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-/// Full-bleed viewport with floating Liquid Glass controls.
-struct Workspace: View {
-    @Environment(StudioModel.self) private var studio
-    @Namespace private var glass
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(white: 0.11), Color(red: 0.06, green: 0.09, blue: 0.13)], startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-            ClothViewport().ignoresSafeArea()
-            VStack(spacing: 16) {
-                PlaybackBar(namespace: glass)
-                Spacer()
-                HStack(alignment: .bottom, spacing: 16) {
-                    TrainingCard()
-                    Spacer(minLength: 0)
-                }
-            }
-            .padding(20)
-            HStack {
-                Spacer()
-                InspectorCard().frame(width: 300)
-            }
-            .padding(.trailing, 20).padding(.top, 84).padding(.bottom, 20)
-        }
-        .task(id: studio.selection) { await playLoop() }
-    }
-
-    private func playLoop() async {
-        while !Task.isCancelled {
-            let fps = Double(studio.current?.project.sequences[safe: studio.sequenceIndex]?.framesPerSecond ?? 30)
-            try? await Task.sleep(for: .seconds(1 / max(fps, 1)))
-            studio.advance()
-        }
-    }
-}
-
-struct PlaybackBar: View {
-    @Environment(StudioModel.self) private var studio
-    let namespace: Namespace.ID
-
-    var body: some View {
-        @Bindable var studio = studio
-        let sequences = studio.current?.project.sequences ?? []
-        let frames = sequences[safe: studio.sequenceIndex]?.frameCount ?? 1
-        GlassEffectContainer(spacing: 12) {
-            HStack(spacing: 12) {
-                Button { studio.isPlaying.toggle() } label: {
-                    Image(systemName: studio.isPlaying ? "pause.fill" : "play.fill").frame(width: 20)
-                }
-                .buttonStyle(.glass)
-                .glassEffectUnion(id: "transport", namespace: namespace)
-
-                Menu {
-                    ForEach(sequences.indices, id: \.self) { i in
-                        Button(sequences[i].name) { studio.sequenceIndex = i; studio.frame = 0 }
-                    }
-                } label: { Label(sequences[safe: studio.sequenceIndex]?.name ?? "Sequence", systemImage: "figure.walk") }
-                .menuStyle(.button).buttonStyle(.glass)
-                .glassEffectUnion(id: "transport", namespace: namespace)
-
-                HStack(spacing: 10) {
-                    Slider(value: Binding(get: { Double(studio.frame) }, set: { studio.frame = Int($0) }), in: 0...Double(max(frames - 1, 1)))
-                        .frame(width: 260)
-                    Text("\(studio.frame + 1) / \(frames)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 64)
-                }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .glassEffect(.regular, in: .capsule)
-
-                Picker("Garment", selection: $studio.showNeural) {
-                    Text("Skinned").tag(false)
-                    Text("Neural").tag(true)
-                }
-                .pickerStyle(.segmented).frame(width: 170)
-                .disabled(studio.current?.model == nil)
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
-
-                Toggle(isOn: $studio.showBody) { Image(systemName: "figure.stand") }
-                    .toggleStyle(.button).buttonStyle(.glass)
-            }
-        }
-    }
-}
-
-struct InspectorCard: View {
-    @Environment(StudioModel.self) private var studio
-
-    var body: some View {
-        let doc = studio.current
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Garment").font(.title3.bold())
-                if let doc {
-                    material(doc)
-                    Divider().opacity(0.4)
-                    network(doc)
-                }
-            }
-            .padding(20)
-        }
-        .scrollIndicators(.hidden)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .disabled(studio.isTraining)
-    }
-
-    private func material(_ doc: StudioDocument) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Material", systemImage: "square.stack.3d.down.forward").font(.headline)
-            slider("Areal density", value: doc.project.material.arealDensity, range: 0.05...0.8, unit: "kg/m²") { v in update { $0.material.arealDensity = v } }
-            slider("Stretch stiffness", value: doc.project.material.stretchStiffness, range: 200...20_000, unit: "N/m") { v in update { $0.material.stretchStiffness = v } }
-            slider("Bending stiffness", value: doc.project.material.bendingStiffness * 1e5, range: 0.1...50, unit: "×10⁻⁵ N·m") { v in update { $0.material.bendingStiffness = v / 1e5 } }
-            slider("Collision margin", value: doc.project.material.collisionMargin * 1000, range: 0.5...10, unit: "mm") { v in update { $0.material.collisionMargin = v / 1000 } }
-        }
-    }
-
-    private func network(_ doc: StudioDocument) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Label("Network", systemImage: "point.3.connected.trianglepath.dotted").font(.headline)
-            stepper("Basis size", value: doc.project.training.basisSize, range: 8...256, step: 8) { v in update { $0.training.basisSize = v } }
-            stepper("Static steps", value: doc.project.training.staticSteps, range: 0...200_000, step: 1000) { v in update { $0.training.staticSteps = v } }
-            stepper("Dynamic steps", value: doc.project.training.dynamicSteps, range: 0...200_000, step: 1000) { v in update { $0.training.dynamicSteps = v } }
-            stepper("Window", value: doc.project.training.window, range: 3...32, step: 1) { v in update { $0.training.window = v } }
-            Text("Drivers: \(doc.project.training.driverJoints.joined(separator: ", "))").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func update(_ change: (inout ClothProject) -> Void) {
-        guard var doc = studio.current else { return }
-        change(&doc.project); doc.model = nil; studio.current = doc
-    }
-    private func slider(_ title: String, value: Float, range: ClosedRange<Float>, unit: String, set: @escaping @MainActor (Float) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack { Text(title); Spacer(); Text("\(value, specifier: "%.3g") \(unit)").foregroundStyle(.secondary).monospacedDigit() }.font(.callout)
-            Slider(value: Binding(get: { value }, set: { v in MainActor.assumeIsolated { set(v) } }), in: range)
-        }
-    }
-    private func stepper(_ title: String, value: Int, range: ClosedRange<Int>, step: Int, set: @escaping @MainActor (Int) -> Void) -> some View {
-        Stepper(value: Binding(get: { value }, set: { v in MainActor.assumeIsolated { set(v) } }), in: range, step: step) {
-            HStack { Text(title); Spacer(); Text(value.formatted()).foregroundStyle(.secondary).monospacedDigit() }.font(.callout)
-        }
-    }
-}
-
-struct TrainingCard: View {
-    @Environment(StudioModel.self) private var studio
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Training").font(.title3.bold())
-                    Text(status).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if studio.isTraining {
-                    Button(role: .destructive) { studio.stopTraining() } label: { Label("Stop", systemImage: "stop.fill") }
-                        .buttonStyle(.glass)
+            ZStack {
+                if studio.isTraining && studio.trainingDocument == document.id {
+                    ProgressView(value: trainingFraction).progressViewStyle(.circular).controlSize(.small)
                 } else {
-                    Button { studio.startTraining() } label: { Label("Train", systemImage: "brain.head.profile") }
-                        .buttonStyle(.glassProminent)
-                        .disabled(studio.current == nil)
+                    Image(systemName: document.model == nil ? "tshirt" : "tshirt.fill")
+                        .font(.title3).foregroundStyle(document.model == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
                 }
             }
-            if let p = studio.progress {
-                ProgressView(value: Double(p.step), total: Double(max(p.phaseSteps, 1))) {
-                    Text(p.phase == .statics ? "Static pose response" : "Dynamics (inertia)").font(.caption)
+            .frame(width: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(document.project.name).font(.headline).lineLimit(1)
+                    if document.isEdited { Circle().fill(.secondary).frame(width: 5, height: 5).help("Unsaved changes") }
                 }
-                .tint(p.phase == .statics ? .teal : .orange)
-            }
-            Chart(studio.history) { sample in
-                LineMark(x: .value("Step", sample.step), y: .value("Energy (J)", sample.value))
-                    .foregroundStyle(by: .value("Term", sample.term))
-                    .interpolationMethod(.monotone)
-            }
-            .chartYScale(type: .symmetricLog)
-            .chartLegend(position: .bottom, spacing: 8)
-            .frame(height: 170)
-            .overlay {
-                if studio.history.isEmpty {
-                    Text("Physics energies appear here while training.").font(.callout).foregroundStyle(.secondary)
-                }
+                Text("\(document.project.garment.vertices.count.formatted()) vertices · \(status)")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-        .padding(20)
-        .frame(width: 560)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.vertical, 3)
     }
 
     private var status: String {
-        if let p = studio.progress {
-            return String(format: "Step %d of %d · %.1f steps/s · loss %.4g J", p.step, p.phaseSteps, p.stepsPerSecond, p.loss)
-        }
-        return studio.current?.model == nil ? "Unsupervised: physics energies, no simulation data." : "Trained model ready. Compare Skinned and Neural."
+        if studio.isTraining && studio.trainingDocument == document.id { return "training" }
+        return document.model == nil ? "untrained" : "trained"
+    }
+    private var trainingFraction: Double {
+        guard let p = studio.progress else { return 0 }
+        let t = document.project.training, total = Double(max(t.staticSteps + t.dynamicSteps, 1))
+        return (Double(p.step) + (p.phase == .dynamics ? Double(t.staticSteps) : 0)) / total
     }
 }
 
-extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
+struct SampleRow: View {
+    let title: String, detail: String, symbol: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol).font(.title3).foregroundStyle(.secondary).frame(width: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lineLimit(1)
+                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 2)
+    }
+}
+
+// MARK: Welcome
+
+struct WelcomeView: View {
+    @Environment(StudioModel.self) private var studio
+
+    var body: some View {
+        ZStack {
+            StudioBackdrop()
+            ScrollView {
+                VStack(spacing: 30) {
+                    VStack(spacing: 12) {
+                        Image(nsImage: NSApp.applicationIconImage)
+                            .resizable().frame(width: 112, height: 112)
+                            .shadow(color: .black.opacity(0.35), radius: 18, y: 10)
+                        Text("Neural Cloth Studio")
+                            .font(.system(size: 38, weight: .bold))
+                            .foregroundStyle(.white)
+                        Text("Teach a garment to wrinkle, fold and sway with its wearer.\nTrained on your Mac from physics alone, with no simulation data.")
+                            .font(.title3).multilineTextAlignment(.center).foregroundStyle(.white.opacity(0.72))
+                    }
+
+                    DropZone()
+
+                    HStack(spacing: 14) {
+                        Step(number: 1, title: "Import", detail: "A skinned body, a garment and animation from Blender, Maya or any glTF exporter.", symbol: "square.and.arrow.down")
+                        Step(number: 2, title: "Train", detail: "Unsupervised physics losses on the GPU: stretch, bending, gravity, collisions and inertia.", symbol: "brain")
+                        Step(number: 3, title: "Ship", detail: "K blend shapes plus a tiny network, or a baked glTF any engine can play.", symbol: "shippingbox")
+                    }
+                    .frame(maxWidth: 820)
+
+                    HStack(spacing: 14) {
+                        SampleCard(title: "Demo Sleeve", detail: "A two-bone arm in a loose sleeve. Pre-trained, so you can compare at once.",
+                                   symbol: "hand.wave") { studio.addDemo() }
+                        SampleCard(title: "Sample Shirt", detail: "A mannequin in a T-shirt with two motions, imported from glTF.",
+                                   symbol: "tshirt") { studio.openSampleShirt() }
+                    }
+                    .frame(maxWidth: 820)
+                }
+                .padding(.horizontal, 40).padding(.vertical, 56)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollIndicators(.hidden)
+            if studio.isImporting { ProgressView("Reading scene…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20)) }
+        }
+        .navigationTitle("Welcome")
+    }
+}
+
+/// The deep studio gradient behind the viewport and the welcome screen, extended under the sidebar.
+struct StudioBackdrop: View {
+    var body: some View {
+        RadialGradient(colors: [Color(red: 0.17, green: 0.19, blue: 0.24), Color(red: 0.05, green: 0.06, blue: 0.08)],
+                       center: .init(x: 0.5, y: 0.42), startRadius: 40, endRadius: 900)
+            .ignoresSafeArea()
+            .backgroundExtensionEffect()
+    }
+}
+
+struct DropZone: View {
+    @Environment(StudioModel.self) private var studio
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "cube.transparent").font(.system(size: 34, weight: .light)).foregroundStyle(.white.opacity(0.85))
+            Text("Drop a glTF scene or a project here").font(.title3.weight(.semibold)).foregroundStyle(.white)
+            Text(".glb or .gltf with a skinned body, a garment and animation · .nclothproject")
+                .font(.callout).foregroundStyle(.white.opacity(0.6))
+            GlassEffectContainer(spacing: 10) {
+                HStack(spacing: 10) {
+                    Button { OpenPanels.importScene(studio) } label: { Label("Import glTF…", systemImage: "square.and.arrow.down") }
+                        .buttonStyle(.glassProminent)
+                    Button { OpenPanels.open(studio) } label: { Label("Open Project…", systemImage: "folder") }
+                        .buttonStyle(.glass)
+                }
+                .controlSize(.extraLarge)
+            }
+            .padding(.top, 4)
+        }
+        .padding(.vertical, 30).padding(.horizontal, 40)
+        .frame(maxWidth: 820)
+        .background {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(.white.opacity(0.22), style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
+        }
+        .glassEffect(.clear, in: .rect(cornerRadius: 28))
+    }
+}
+
+struct Step: View {
+    let number: Int, title: String, detail: String, symbol: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Image(systemName: symbol).font(.title2).foregroundStyle(.tint)
+                Spacer()
+                Text("\(number)").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.5))
+            }
+            Text(title).font(.headline).foregroundStyle(.white)
+            Text(detail).font(.callout).foregroundStyle(.white.opacity(0.66)).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+    }
+}
+
+struct SampleCard: View {
+    let title: String, detail: String, symbol: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: symbol).font(.system(size: 26)).foregroundStyle(.tint).frame(width: 36)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.headline).foregroundStyle(.white)
+                    Text(detail).font(.callout).foregroundStyle(.white.opacity(0.66)).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.right.circle.fill").font(.title2).foregroundStyle(.white.opacity(0.5))
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("sample-card-\(title)")
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+    }
+}
+
+// MARK: Panels
+
+@MainActor enum OpenPanels {
+    static func open(_ studio: StudioModel) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true; panel.canChooseFiles = true; panel.allowsMultipleSelection = true
+        panel.treatsFilePackagesAsDirectories = false
+        panel.message = "Choose a .nclothproject, a .glb or .gltf scene, or a .nclothmodel"
+        if panel.runModal() == .OK { panel.urls.forEach(studio.open) }
+    }
+    static func importScene(_ studio: StudioModel) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = ["glb", "gltf"].compactMap { UTType(filenameExtension: $0) }
+        panel.message = "Choose a glTF scene with a skinned body, a garment and animation"
+        if panel.runModal() == .OK, let url = panel.url { studio.beginImport(url) }
+    }
+    static func importModel(_ studio: StudioModel) {
+        let panel = NSOpenPanel(); panel.allowedContentTypes = [UTType(filenameExtension: "nclothmodel") ?? .data]
+        if panel.runModal() == .OK, let url = panel.url { studio.importModel(url) }
+    }
+    static func save(_ studio: StudioModel, as forceNew: Bool = false) {
+        guard let doc = studio.current else { return }
+        if !forceNew, doc.url != nil { studio.save(); return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(doc.project.name).\(ClothProjectFormat.fileExtension)"
+        panel.message = "Projects are folders holding the meshes, motion and any trained model"
+        if panel.runModal() == .OK, var url = panel.url {
+            if url.pathExtension != ClothProjectFormat.fileExtension { url.appendPathExtension(ClothProjectFormat.fileExtension) }
+            studio.save(to: url)
+        }
+    }
+    static func exportModel(_ studio: StudioModel) {
+        let panel = NSSavePanel(); panel.nameFieldStringValue = "\(studio.current?.project.name ?? "garment").nclothmodel"
+        if panel.runModal() == .OK, let url = panel.url { studio.exportModel(to: url) }
+    }
+    static func exportGLTF(_ studio: StudioModel) {
+        guard let doc = studio.current else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(doc.project.name)\(doc.model == nil ? "" : " (neural)").glb"
+        panel.allowedContentTypes = [UTType(filenameExtension: "glb") ?? .data]
+        panel.message = doc.model == nil ? "The rig, body and garment with their animations"
+            : "The rig, body and garment, with the trained cloth baked as morph targets"
+        if panel.runModal() == .OK, let url = panel.url { studio.exportGLTF(to: url, baked: doc.model != nil) }
+    }
+}

@@ -1,0 +1,613 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		13D5E422A4B75FB17E3DB9E6 /* Shirt.glb in Resources */ = {isa = PBXBuildFile; fileRef = 46B2C897039F07299430EA66 /* Shirt.glb */; };
+		2F72F10069AB7AF9F835E9C8 /* NeuralClothStudio.icon in Resources */ = {isa = PBXBuildFile; fileRef = 050643FD554C6C1ABD9B15CE /* NeuralClothStudio.icon */; };
+		304666CEC048882470E4102F /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47FA23957C61E0B673EE1B1 /* main.swift */; };
+		3108E70297BBB8143700BFBF /* InspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28718D960BB253065614DC09 /* InspectorView.swift */; };
+		440BBA691E05B432ACD487C2 /* ImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE15742C94BFB347E6EF8DC9 /* ImportSheet.swift */; };
+		6447CD324C1F70BE08E9AA54 /* Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BF524E6FEE1CD89942105FE /* Workspace.swift */; };
+		6DD1233C697815145C8A33B0 /* ClothViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = D079C7A4AD0FC0E52C13BAA3 /* ClothViewport.swift */; };
+		728D6808A0920877DE7D1232 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A875E89ACE187BE3F9ACEFA1 /* ContentView.swift */; };
+		9510AD1F1684F8F358FD00B2 /* NeuralClothKit in Frameworks */ = {isa = PBXBuildFile; productRef = 57A7771CADC01ABF77EF62CB /* NeuralClothKit */; };
+		A2B0AE9D974C5460BF728AFF /* StudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1D21CF223C7FD4EBC4676F /* StudioModel.swift */; };
+		C12A418168072E313C414B66 /* ScreenshotTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6585AFF9C0FDFBD89908F8F /* ScreenshotTour.swift */; };
+		C5F6079057394B4CEF107E3C /* NeuralClothStudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6480D9DACD380C1EE0FFAC84 /* NeuralClothStudioApp.swift */; };
+		C9F853AB6B6C69DF2310760D /* NeuralClothKit in Frameworks */ = {isa = PBXBuildFile; productRef = 57F13FFE36D582B1FEE4EF3A /* NeuralClothKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5C504EF32F01D422293336CF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 6A55B4EB47DB40C7FB4B9D13 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1E60BD2063A2411F77FA5A10;
+			remoteInfo = NeuralClothStudioApp;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		050643FD554C6C1ABD9B15CE /* NeuralClothStudio.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = NeuralClothStudio.icon; sourceTree = "<group>"; };
+		05B254DA98034ADFAE673F32 /* NeuralClothStudioApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeuralClothStudioApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		11C04075A303A81FF037C801 /* NeuralClothStudioUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeuralClothStudioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		28718D960BB253065614DC09 /* InspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorView.swift; sourceTree = "<group>"; };
+		2C1D21CF223C7FD4EBC4676F /* StudioModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioModel.swift; sourceTree = "<group>"; };
+		42F7143A5AAE61CBCE92F915 /* Neural Cloth Studio */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "Neural Cloth Studio"; path = .; sourceTree = SOURCE_ROOT; };
+		46B2C897039F07299430EA66 /* Shirt.glb */ = {isa = PBXFileReference; path = Shirt.glb; sourceTree = "<group>"; };
+		6480D9DACD380C1EE0FFAC84 /* NeuralClothStudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralClothStudioApp.swift; sourceTree = "<group>"; };
+		6BF524E6FEE1CD89942105FE /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		A875E89ACE187BE3F9ACEFA1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		AE15742C94BFB347E6EF8DC9 /* ImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSheet.swift; sourceTree = "<group>"; };
+		B8927EA02448F310421CA643 /* NeuralClothCLI */ = {isa = PBXFileReference; includeInIndex = 0; path = NeuralClothCLI; sourceTree = BUILT_PRODUCTS_DIR; };
+		C47FA23957C61E0B673EE1B1 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		D079C7A4AD0FC0E52C13BAA3 /* ClothViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClothViewport.swift; sourceTree = "<group>"; };
+		D6585AFF9C0FDFBD89908F8F /* ScreenshotTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTour.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		20B9886E2BB2999B0E3CD51E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9510AD1F1684F8F358FD00B2 /* NeuralClothKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		808152A799B7BDB5CCFFEFB4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C9F853AB6B6C69DF2310760D /* NeuralClothKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		071763AE5A7539F19CDAFC09 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B8927EA02448F310421CA643 /* NeuralClothCLI */,
+				05B254DA98034ADFAE673F32 /* NeuralClothStudioApp.app */,
+				11C04075A303A81FF037C801 /* NeuralClothStudioUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1052B2F0D310409FD5C4DA06 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				1B31FEDB81DA54EF76F726FF /* neural-cloth */,
+				27DEF92861AC109D7D0B5494 /* NeuralClothStudio */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		1B31FEDB81DA54EF76F726FF /* neural-cloth */ = {
+			isa = PBXGroup;
+			children = (
+				C47FA23957C61E0B673EE1B1 /* main.swift */,
+			);
+			path = "neural-cloth";
+			sourceTree = "<group>";
+		};
+		27DEF92861AC109D7D0B5494 /* NeuralClothStudio */ = {
+			isa = PBXGroup;
+			children = (
+				D079C7A4AD0FC0E52C13BAA3 /* ClothViewport.swift */,
+				A875E89ACE187BE3F9ACEFA1 /* ContentView.swift */,
+				AE15742C94BFB347E6EF8DC9 /* ImportSheet.swift */,
+				28718D960BB253065614DC09 /* InspectorView.swift */,
+				6480D9DACD380C1EE0FFAC84 /* NeuralClothStudioApp.swift */,
+				2C1D21CF223C7FD4EBC4676F /* StudioModel.swift */,
+				6BF524E6FEE1CD89942105FE /* Workspace.swift */,
+				E76EEAADBC652A403C9C069D /* Resources */,
+			);
+			path = NeuralClothStudio;
+			sourceTree = "<group>";
+		};
+		2F589EBB79F4BFADCED1B3E8 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				050643FD554C6C1ABD9B15CE /* NeuralClothStudio.icon */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		5C7202B466E0C2EAA5C157F5 = {
+			isa = PBXGroup;
+			children = (
+				82730E9FC9D121529454A4C2 /* Packages */,
+				2F589EBB79F4BFADCED1B3E8 /* Resources */,
+				1052B2F0D310409FD5C4DA06 /* Sources */,
+				5DEEA7B9AE5BED54831001D3 /* UITests */,
+				071763AE5A7539F19CDAFC09 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5DEEA7B9AE5BED54831001D3 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				D6585AFF9C0FDFBD89908F8F /* ScreenshotTour.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		82730E9FC9D121529454A4C2 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				42F7143A5AAE61CBCE92F915 /* Neural Cloth Studio */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		E76EEAADBC652A403C9C069D /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				46B2C897039F07299430EA66 /* Shirt.glb */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		1E60BD2063A2411F77FA5A10 /* NeuralClothStudioApp */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9AE0CEAB53A26D6BDA8EE8CC /* Build configuration list for PBXNativeTarget "NeuralClothStudioApp" */;
+			buildPhases = (
+				FD8532EECB776F4E9F7A5639 /* Sources */,
+				6816D9A58E7014CE05A4BDB3 /* Resources */,
+				808152A799B7BDB5CCFFEFB4 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NeuralClothStudioApp;
+			packageProductDependencies = (
+				57F13FFE36D582B1FEE4EF3A /* NeuralClothKit */,
+			);
+			productName = NeuralClothStudioApp;
+			productReference = 05B254DA98034ADFAE673F32 /* NeuralClothStudioApp.app */;
+			productType = "com.apple.product-type.application";
+		};
+		97B7858F566BEA9AE4669BA9 /* NeuralClothCLI */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8E26C0D54A1D27C34744F632 /* Build configuration list for PBXNativeTarget "NeuralClothCLI" */;
+			buildPhases = (
+				21447C3D2D4E5D859FBE1207 /* Sources */,
+				20B9886E2BB2999B0E3CD51E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NeuralClothCLI;
+			packageProductDependencies = (
+				57A7771CADC01ABF77EF62CB /* NeuralClothKit */,
+			);
+			productName = NeuralClothCLI;
+			productReference = B8927EA02448F310421CA643 /* NeuralClothCLI */;
+			productType = "com.apple.product-type.tool";
+		};
+		E627F4C3829877FF88CDB594 /* NeuralClothStudioUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0E7D04B05BC54B9C0EF46C57 /* Build configuration list for PBXNativeTarget "NeuralClothStudioUITests" */;
+			buildPhases = (
+				43FA1AFBEB7DE63AB43CF5B5 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				2D9E403229F042ECFD134EC2 /* PBXTargetDependency */,
+			);
+			name = NeuralClothStudioUITests;
+			packageProductDependencies = (
+			);
+			productName = NeuralClothStudioUITests;
+			productReference = 11C04075A303A81FF037C801 /* NeuralClothStudioUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6A55B4EB47DB40C7FB4B9D13 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2710;
+				TargetAttributes = {
+					1E60BD2063A2411F77FA5A10 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					97B7858F566BEA9AE4669BA9 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+					};
+					E627F4C3829877FF88CDB594 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+						TestTargetID = 1E60BD2063A2411F77FA5A10;
+					};
+				};
+			};
+			buildConfigurationList = 1953D517E12D5460A53302D3 /* Build configuration list for PBXProject "Neural Cloth Studio" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 5C7202B466E0C2EAA5C157F5;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				F5C7EDF47D3098D903A804C1 /* XCLocalSwiftPackageReference "." */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				97B7858F566BEA9AE4669BA9 /* NeuralClothCLI */,
+				1E60BD2063A2411F77FA5A10 /* NeuralClothStudioApp */,
+				E627F4C3829877FF88CDB594 /* NeuralClothStudioUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		6816D9A58E7014CE05A4BDB3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2F72F10069AB7AF9F835E9C8 /* NeuralClothStudio.icon in Resources */,
+				13D5E422A4B75FB17E3DB9E6 /* Shirt.glb in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		21447C3D2D4E5D859FBE1207 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				304666CEC048882470E4102F /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		43FA1AFBEB7DE63AB43CF5B5 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C12A418168072E313C414B66 /* ScreenshotTour.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FD8532EECB776F4E9F7A5639 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6DD1233C697815145C8A33B0 /* ClothViewport.swift in Sources */,
+				728D6808A0920877DE7D1232 /* ContentView.swift in Sources */,
+				440BBA691E05B432ACD487C2 /* ImportSheet.swift in Sources */,
+				3108E70297BBB8143700BFBF /* InspectorView.swift in Sources */,
+				C5F6079057394B4CEF107E3C /* NeuralClothStudioApp.swift in Sources */,
+				A2B0AE9D974C5460BF728AFF /* StudioModel.swift in Sources */,
+				6447CD324C1F70BE08E9AA54 /* Workspace.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		2D9E403229F042ECFD134EC2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 1E60BD2063A2411F77FA5A10 /* NeuralClothStudioApp */;
+			targetProxy = 5C504EF32F01D422293336CF /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		092BDA9D1E248806F3E55CC4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		0C841EA0196120DCF771736B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.theisegoria.neural-cloth";
+				PRODUCT_NAME = "neural-cloth";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		47B1FF4B701FF5F2CA83E258 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = NeuralClothStudio;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Support/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralclothstudio;
+				PRODUCT_NAME = "Neural Cloth Studio";
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		88C7A6DCA3B9EA6A98AB9B1D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralclothstudio.uitests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = NeuralClothStudioApp;
+			};
+			name = Release;
+		};
+		A16D78516B2D0E32906A0646 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.theisegoria.neural-cloth";
+				PRODUCT_NAME = "neural-cloth";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		D99E8F98F0BE1D1CF78FCCE3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = NeuralClothStudio;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Support/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralclothstudio;
+				PRODUCT_NAME = "Neural Cloth Studio";
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		EF88A67FB6912B54D4836903 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = arm64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "";
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		FCEA854CBBB7146C8740A489 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.theisegoria.neuralclothstudio.uitests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = NeuralClothStudioApp;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0E7D04B05BC54B9C0EF46C57 /* Build configuration list for PBXNativeTarget "NeuralClothStudioUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FCEA854CBBB7146C8740A489 /* Debug */,
+				88C7A6DCA3B9EA6A98AB9B1D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		1953D517E12D5460A53302D3 /* Build configuration list for PBXProject "Neural Cloth Studio" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				092BDA9D1E248806F3E55CC4 /* Debug */,
+				EF88A67FB6912B54D4836903 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		8E26C0D54A1D27C34744F632 /* Build configuration list for PBXNativeTarget "NeuralClothCLI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A16D78516B2D0E32906A0646 /* Debug */,
+				0C841EA0196120DCF771736B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		9AE0CEAB53A26D6BDA8EE8CC /* Build configuration list for PBXNativeTarget "NeuralClothStudioApp" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D99E8F98F0BE1D1CF78FCCE3 /* Debug */,
+				47B1FF4B701FF5F2CA83E258 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		F5C7EDF47D3098D903A804C1 /* XCLocalSwiftPackageReference "." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = .;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		57A7771CADC01ABF77EF62CB /* NeuralClothKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NeuralClothKit;
+		};
+		57F13FFE36D582B1FEE4EF3A /* NeuralClothKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NeuralClothKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 6A55B4EB47DB40C7FB4B9D13 /* Project object */;
+}
