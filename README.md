@@ -58,6 +58,22 @@ The energy terms are:
 | Inertia | m/(2Δt²)·‖x_t − 2x_{t−1} + x_{t−2}‖² (dynamic phase) |
 | Pinning | Optional quadratic tether for waistbands and collars |
 
+## Results on the demo sleeve
+The built-in demo is a two-bone arm wearing a 1,176-vertex sleeve through an elbow flexion. A short schedule of
+3,000 static and 1,000 dynamic steps trained in 64 s on an M5 MacBook Pro. Mean energy per frame over the 120-frame
+sequence:
+
+| Term | Plain skinning | Neural cloth |
+|---|---|---|
+| Membrane | 7.00 J | 0.37 J |
+| Bending | 0.003 J | 0.25 J |
+| Gravity | 0.015 J | 0.015 J |
+| Collision | 19,081 J | 6.8 J |
+| **Total** | **19,088 J** | **7.4 J** |
+
+Plain skinning drives the sleeve deep into the arm at the elbow. The trained network lifts it out and spends a little
+bending energy on the folds that result. Reproduce it with `neural-cloth evaluate`. The default schedule is 20,000 + 20,000 steps.
+
 ## File formats
 **Project `Name.nclothproject/`.** A folder with `project.json` plus tightly packed little-endian arrays:
 - `skeleton.rest.f32`, `skeleton.inverse_bind.f32`: joints × 16 floats, column-major;
