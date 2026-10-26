@@ -5,3 +5,4 @@ DerivedData/
 /build/
 *.nclothmodel
 .DS_Store
+.codebase-memory/
