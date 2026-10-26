@@ -55,6 +55,7 @@ public enum ClothEnergy {
     public struct Terms: Sendable, Equatable {
         public var membrane: Double = 0, bending: Double = 0, gravity: Double = 0, collision: Double = 0, inertia: Double = 0, pinning: Double = 0
         public var total: Double { membrane + bending + gravity + collision + inertia + pinning }
+        public init() {}
     }
 
     /// Signed dihedral angle of hinge (e0, e1, oA, oB): 0 for a flat sheet.
