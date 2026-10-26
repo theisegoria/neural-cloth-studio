@@ -1,0 +1,136 @@
+import Foundation
+import simd
+
+/// Everything the training graph needs for one body frame. These depend only on the pose
+/// (never on the network), so they are computed once on the CPU and cached.
+public struct FrameInputs: Sendable {
+    public var features: [Float]          // raw (unnormalised) features, length F
+    public var blendedSkin: [Float]       // V x 12: per-vertex blended 3x4 skin matrix rows
+    public var bodyPoints: [Float]        // V x 3: nearest posed body point to each skinned garment vertex
+    public var bodyNormals: [Float]       // V x 3: that body point's normal
+    public var pinTargets: [Float]        // P x 3: skinned rest positions of pinned vertices
+}
+
+/// Frames of every pose sequence, sampled as windows of consecutive frames for the dynamic
+/// branch and the inertia loss. Deterministic for a given seed.
+public final class TrainingDataset: @unchecked Sendable {
+    public struct FrameID: Hashable, Sendable { public var sequence: Int; public var frame: Int }
+    public let project: ClothProject
+    public let drivers: [Int]
+    public let featureSize: Int
+    public private(set) var featureMean: [Float] = []
+    public private(set) var featureScale: [Float] = []
+    private var cache: [FrameID: FrameInputs] = [:]
+    private let lock = NSLock()
+    private let cacheLimit: Int
+    private var random: SplitMix64
+
+    public init(project: ClothProject, cacheBytes: Int = 1 << 30) throws {
+        try project.validate()
+        self.project = project
+        drivers = project.training.driverJoints.map { name in project.skeleton.names.firstIndex(of: name)! }
+        featureSize = 6 * drivers.count + 6
+        let perFrame = project.garment.vertices.count * 18 * 4 + featureSize * 4
+        cacheLimit = max(64, cacheBytes / max(perFrame, 1))
+        random = SplitMix64(seed: project.training.seed)
+        computeNormalisation()
+    }
+
+    /// Per-feature mean and inverse standard deviation over every frame of every sequence.
+    private func computeNormalisation() {
+        var sum = [Double](repeating: 0, count: featureSize), sum2 = sum, n = 0.0
+        for (s, seq) in project.sequences.enumerated() {
+            for f in 0..<seq.frameCount {
+                let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers)
+                for i in 0..<featureSize { sum[i] += Double(x[i]); sum2[i] += Double(x[i]) * Double(x[i]) }
+                n += 1
+            }
+        }
+        featureMean = sum.map { Float($0 / n) }
+        featureScale = (0..<featureSize).map { i in
+            let variance = max(sum2[i] / n - (sum[i] / n) * (sum[i] / n), 0)
+            return variance > 1e-10 ? Float(1 / variance.squareRoot()) : 1
+        }
+    }
+
+    public func normalise(_ x: [Float]) -> [Float] { (0..<featureSize).map { (x[$0] - featureMean[$0]) * featureScale[$0] } }
+
+    /// A batch of windows: `batch` windows of `window` consecutive frames each (row-major frames).
+    public func sampleWindows(batch: Int, window: Int) -> [FrameID] {
+        let eligible = project.sequences.enumerated().filter { $0.element.frameCount >= window }
+        precondition(!eligible.isEmpty, "no sequence is as long as the training window")
+        var ids: [FrameID] = []; ids.reserveCapacity(batch * window)
+        for _ in 0..<batch {
+            let (s, seq) = eligible[Int(random.next() % UInt64(eligible.count))]
+            let start = Int(random.next() % UInt64(seq.frameCount - window + 1))
+            for t in 0..<window { ids.append(FrameID(sequence: s, frame: start + t)) }
+        }
+        return ids
+    }
+
+    /// Inputs for many frames, computed concurrently and cached.
+    public func inputs(for ids: [FrameID]) -> [FrameInputs] {
+        var result = [FrameInputs?](repeating: nil, count: ids.count)
+        var missing: [Int] = []
+        lock.lock()
+        for (i, id) in ids.enumerated() { if let hit = cache[id] { result[i] = hit } else { missing.append(i) } }
+        lock.unlock()
+        let missingIDs = missing.map { ids[$0] }
+        let computed = DisjointWrites<FrameInputs?>(count: missingIDs.count, initial: nil)
+        DispatchQueue.concurrentPerform(iterations: missingIDs.count) { k in computed[k] = self.compute(missingIDs[k]) }
+        lock.lock()
+        for (k, i) in missing.enumerated() {
+            result[i] = computed[k]
+            if cache.count < cacheLimit { cache[ids[i]] = computed[k] }
+        }
+        lock.unlock()
+        return result.map { $0! }
+    }
+
+    private func compute(_ id: FrameID) -> FrameInputs {
+        let p = project, seq = p.sequences[id.sequence]
+        let model = Kinematics.modelTransforms(skeleton: p.skeleton, sequence: seq, frame: id.frame)
+        let matrices = Kinematics.skinningMatrices(skeleton: p.skeleton, model: model)
+        var blended = [Float](repeating: 0, count: 12 * p.garment.vertices.count)
+        Kinematics.blendedSkin(skin: p.garment.skin, matrices: matrices, into: &blended, offset: 0)
+        let garmentBase = Kinematics.skin(p.garment.vertices, skin: p.garment.skin, matrices: matrices)
+        let body = Kinematics.skin(p.body.vertices, skin: p.body.skin, matrices: matrices)
+        let bodyNormals = Kinematics.vertexNormals(body, triangles: p.body.triangles)
+        let grid = NearestPointGrid(points: body, cellSize: 0.02)
+        var points = [Float](repeating: 0, count: 3 * garmentBase.count), normals = points
+        for (v, x) in garmentBase.enumerated() {
+            let j = grid.nearest(to: x)
+            points[3 * v] = body[j].x; points[3 * v + 1] = body[j].y; points[3 * v + 2] = body[j].z
+            normals[3 * v] = bodyNormals[j].x; normals[3 * v + 1] = bodyNormals[j].y; normals[3 * v + 2] = bodyNormals[j].z
+        }
+        let pins = p.pinned.flatMap { v -> [Float] in let x = garmentBase[Int(v)]; return [x.x, x.y, x.z] }
+        return FrameInputs(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: id.frame, drivers: drivers),
+                           blendedSkin: blended, bodyPoints: points, bodyNormals: normals, pinTargets: pins)
+    }
+}
+
+/// Fixed-size buffer written concurrently at disjoint indices (each iteration owns one slot).
+final class DisjointWrites<Element>: @unchecked Sendable {
+    private let storage: UnsafeMutableBufferPointer<Element>
+    init(count: Int, initial: Element) { storage = .allocate(capacity: count); storage.initialize(repeating: initial) }
+    deinit { storage.deinitialize(); storage.deallocate() }
+    subscript(i: Int) -> Element { get { storage[i] } set { storage[i] = newValue } }
+}
+
+/// Small deterministic PRNG (Steele, Lea & Flood 2014).
+public struct SplitMix64: Sendable {
+    private var state: UInt64
+    public init(seed: UInt64) { state = seed }
+    public mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+    /// Standard normal sample (Box-Muller).
+    public mutating func normal() -> Float {
+        let u1 = max(Double(next() >> 11) / Double(1 << 53), 1e-300), u2 = Double(next() >> 11) / Double(1 << 53)
+        return Float((-2 * log(u1)).squareRoot() * cos(2 * .pi * u2))
+    }
+}
