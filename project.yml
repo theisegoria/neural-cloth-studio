@@ -41,6 +41,8 @@ targets:
       - path: Resources/NeuralClothStudio.icon
         type: file
         buildPhase: resources
+      - path: docs/BRING_YOUR_OWN_GARMENT.md
+        buildPhase: resources
     dependencies:
       - package: NeuralClothStudio
         product: NeuralClothKit

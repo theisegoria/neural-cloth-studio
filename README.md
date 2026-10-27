@@ -33,8 +33,7 @@ needs no cloth sync.
 The app opens with two samples: a demo sleeve that's already trained, and the sample shirt.
 
 ## Install
-Download the DMG from [Releases](https://github.com/theisegoria/neural-cloth-studio/releases) and drag the app to
-Applications. The `neural-cloth` tool is in the DMG's *Command Line Tool* folder; copy it to a folder on your `PATH`.
+Open the DMG and drag the app to Applications. The `neural-cloth` tool is in the DMG's *Command Line Tool* folder; copy it to a folder on your `PATH`.
 If a build isn't notarized, right-click the app and choose **Open** the first time.
 
 ## Build from source

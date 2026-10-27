@@ -18,6 +18,7 @@
 		9510AD1F1684F8F358FD00B2 /* NeuralClothKit in Frameworks */ = {isa = PBXBuildFile; productRef = 57A7771CADC01ABF77EF62CB /* NeuralClothKit */; };
 		A2B0AE9D974C5460BF728AFF /* StudioModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C1D21CF223C7FD4EBC4676F /* StudioModel.swift */; };
 		C12A418168072E313C414B66 /* ScreenshotTour.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6585AFF9C0FDFBD89908F8F /* ScreenshotTour.swift */; };
+		C2337D292847AD8A9A1FF899 /* BRING_YOUR_OWN_GARMENT.md in Resources */ = {isa = PBXBuildFile; fileRef = 91AFE58CC439EDFF87928ACE /* BRING_YOUR_OWN_GARMENT.md */; };
 		C5F6079057394B4CEF107E3C /* NeuralClothStudioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6480D9DACD380C1EE0FFAC84 /* NeuralClothStudioApp.swift */; };
 		C9F853AB6B6C69DF2310760D /* NeuralClothKit in Frameworks */ = {isa = PBXBuildFile; productRef = 57F13FFE36D582B1FEE4EF3A /* NeuralClothKit */; };
 		CE9A1E54B16352298261F066 /* DemoSleeve.nclothmodel in Resources */ = {isa = PBXBuildFile; fileRef = A4BBEDB00DDF6711F1886A5B /* DemoSleeve.nclothmodel */; };
@@ -43,6 +44,7 @@
 		46B2C897039F07299430EA66 /* Shirt.glb */ = {isa = PBXFileReference; path = Shirt.glb; sourceTree = "<group>"; };
 		6480D9DACD380C1EE0FFAC84 /* NeuralClothStudioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralClothStudioApp.swift; sourceTree = "<group>"; };
 		6BF524E6FEE1CD89942105FE /* Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace.swift; sourceTree = "<group>"; };
+		91AFE58CC439EDFF87928ACE /* BRING_YOUR_OWN_GARMENT.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = BRING_YOUR_OWN_GARMENT.md; sourceTree = "<group>"; };
 		A4BBEDB00DDF6711F1886A5B /* DemoSleeve.nclothmodel */ = {isa = PBXFileReference; path = DemoSleeve.nclothmodel; sourceTree = "<group>"; };
 		A875E89ACE187BE3F9ACEFA1 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		AE15742C94BFB347E6EF8DC9 /* ImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportSheet.swift; sourceTree = "<group>"; };
@@ -125,6 +127,7 @@
 		5C7202B466E0C2EAA5C157F5 = {
 			isa = PBXGroup;
 			children = (
+				8AF7C9AC349F1B286CB68BCB /* docs */,
 				82730E9FC9D121529454A4C2 /* Packages */,
 				2F589EBB79F4BFADCED1B3E8 /* Resources */,
 				1052B2F0D310409FD5C4DA06 /* Sources */,
@@ -147,6 +150,14 @@
 				42F7143A5AAE61CBCE92F915 /* Neural Cloth Studio */,
 			);
 			name = Packages;
+			sourceTree = "<group>";
+		};
+		8AF7C9AC349F1B286CB68BCB /* docs */ = {
+			isa = PBXGroup;
+			children = (
+				91AFE58CC439EDFF87928ACE /* BRING_YOUR_OWN_GARMENT.md */,
+			);
+			path = docs;
 			sourceTree = "<group>";
 		};
 		E76EEAADBC652A403C9C069D /* Resources */ = {
@@ -271,6 +282,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C2337D292847AD8A9A1FF899 /* BRING_YOUR_OWN_GARMENT.md in Resources */,
 				CE9A1E54B16352298261F066 /* DemoSleeve.nclothmodel in Resources */,
 				2F72F10069AB7AF9F835E9C8 /* NeuralClothStudio.icon in Resources */,
 				13D5E422A4B75FB17E3DB9E6 /* Shirt.glb in Resources */,

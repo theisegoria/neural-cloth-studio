@@ -70,23 +70,20 @@ struct StudioCommands: Commands {
             Divider()
         }
         CommandGroup(replacing: .help) {
-            Link("Neural Cloth Studio Help", destination: About.repository)
-            Link("Bring Your Own Garment", destination: About.repository.appending(path: "blob/main/docs/BRING_YOUR_OWN_GARMENT.md"))
-            Divider()
-            Link("Report an Issue", destination: About.repository.appending(path: "issues"))
+            Button("Bring Your Own Garment") {
+                if let guide = Bundle.main.url(forResource: "BRING_YOUR_OWN_GARMENT", withExtension: "md") { NSWorkspace.shared.open(guide) }
+            }
         }
     }
 }
 
 enum About {
-    static let repository = URL(string: "https://github.com/theisegoria/neural-cloth-studio")!
-
     @MainActor static func show() {
         let credits = NSMutableAttributedString()
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
         credits.append(NSAttributedString(string: "Unsupervised neural cloth for real-time characters, trained on Apple silicon.\n\n", attributes: body))
         credits.append(NSAttributedString(string: "Based on Neural Cloth Simulation (Bertiche, Madadi & Escalera, SIGGRAPH Asia 2022) and SNUG (Santesteban, Otaduy & Casas, CVPR 2022).\n\n", attributes: body))
-        credits.append(NSAttributedString(string: "Open source under the MIT licence.", attributes: body.merging([.link: repository]) { $1 }))
+        credits.append(NSAttributedString(string: "MIT licence.", attributes: body))
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate()
     }

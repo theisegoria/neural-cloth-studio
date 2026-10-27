@@ -9,7 +9,7 @@ APP=build/"Neural Cloth Studio.app"
 rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/NeuralClothStudio" "$APP/Contents/MacOS/Neural Cloth Studio"
 cp "$BIN/neural-cloth" build/neural-cloth
-cp Sources/NeuralClothStudio/Resources/* "$APP/Contents/Resources/"
+cp Sources/NeuralClothStudio/Resources/* docs/BRING_YOUR_OWN_GARMENT.md "$APP/Contents/Resources/"
 # Liquid Glass app icon: Icon Composer document -> asset catalog (layered icon) + Finder .icns.
 xcrun actool Resources/NeuralClothStudio.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 27.0 --app-icon NeuralClothStudio --target-device mac \
