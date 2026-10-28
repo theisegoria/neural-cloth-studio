@@ -14,6 +14,9 @@ public struct ClothEvaluation: Sendable, Equatable {
         guard model.header.garmentVertices == project.garment.vertices.count else {
             throw ClothProjectError.invalid("the model was trained for a different garment")
         }
+        if model.header.schema == "neural-cloth-model/2", model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
+            throw ClothProjectError.invalid("model topology identity differs from garment")
+        }
         let drivers = try model.header.driverJoints.map { name in
             guard let j = project.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("driver joint \(name) is missing") }
             return j
@@ -27,16 +30,16 @@ public struct ClothEvaluation: Sendable, Equatable {
                 let matrices = Kinematics.skinningMatrices(skeleton: project.skeleton, model: Kinematics.modelTransforms(skeleton: project.skeleton, sequence: seq, frame: f))
                 let base = Kinematics.skin(project.garment.vertices, skin: project.garment.skin, matrices: matrices)
                 let body = Kinematics.skin(project.body.vertices, skin: project.body.skin, matrices: matrices)
-                let normals = Kinematics.vertexNormals(body, triangles: project.body.triangles)
-                let grid = NearestPointGrid(points: body, cellSize: 0.02)
-                let nearest = base.map { grid.nearest(to: $0) }
-                let (w, next) = model.step(features: Kinematics.features(skeleton: project.skeleton, sequence: seq, frame: f, drivers: drivers), state: state)
+                let surface = TriangleContactSearch(positions: body, triangles: project.body.triangles)
+                let (w, next) = model.step(features: Kinematics.features(skeleton: project.skeleton, sequence: seq, frame: f, drivers: drivers, gravity: model.header.schema == "neural-cloth-model/2" ? project.material.gravity : nil), state: state)
                 state = next
                 let displaced = zip(project.garment.vertices, model.displacement(weights: w)).map { $0 + $1 }
                 let posed = Kinematics.skin(displaced, skin: project.garment.skin, matrices: matrices)
-                let points = nearest.map { body[$0] }, pointNormals = nearest.map { normals[$0] }
+                let contacts = base.map { surface.nearest($0)! }
+                let points = contacts.map(\.point), pointNormals = contacts.map(\.normal)
+                let neuralContacts = posed.map { surface.nearest($0)! }
                 skinned.accumulate(ClothEnergy.evaluate(project: project, rest: rest, positions: base, bodyPoints: points, bodyNormals: pointNormals))
-                neural.accumulate(ClothEnergy.evaluate(project: project, rest: rest, positions: posed, bodyPoints: points, bodyNormals: pointNormals))
+                neural.accumulate(ClothEnergy.evaluate(project: project, rest: rest, positions: posed, bodyPoints: neuralContacts.map(\.point), bodyNormals: neuralContacts.map(\.normal)))
                 frames += 1
             }
         }

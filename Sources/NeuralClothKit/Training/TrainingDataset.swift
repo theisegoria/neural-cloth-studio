@@ -29,7 +29,7 @@ public final class TrainingDataset: @unchecked Sendable {
         try project.validate()
         self.project = project
         drivers = project.training.driverJoints.map { name in project.skeleton.names.firstIndex(of: name)! }
-        featureSize = 6 * drivers.count + 6
+        featureSize = 6 * drivers.count + 9
         let perFrame = project.garment.vertices.count * 18 * 4 + featureSize * 4
         cacheLimit = max(64, cacheBytes / max(perFrame, 1))
         random = SplitMix64(seed: project.training.seed)
@@ -41,7 +41,7 @@ public final class TrainingDataset: @unchecked Sendable {
         var sum = [Double](repeating: 0, count: featureSize), sum2 = sum, n = 0.0
         for (s, seq) in project.sequences.enumerated() {
             for f in 0..<seq.frameCount {
-                let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers)
+                let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers, gravity: project.material.gravity)
                 for i in 0..<featureSize { sum[i] += Double(x[i]); sum2[i] += Double(x[i]) * Double(x[i]) }
                 n += 1
             }
@@ -95,16 +95,15 @@ public final class TrainingDataset: @unchecked Sendable {
         Kinematics.blendedSkin(skin: p.garment.skin, matrices: matrices, into: &blended, offset: 0)
         let garmentBase = Kinematics.skin(p.garment.vertices, skin: p.garment.skin, matrices: matrices)
         let body = Kinematics.skin(p.body.vertices, skin: p.body.skin, matrices: matrices)
-        let bodyNormals = Kinematics.vertexNormals(body, triangles: p.body.triangles)
-        let grid = NearestPointGrid(points: body, cellSize: 0.02)
+        let surface = TriangleContactSearch(positions: body, triangles: p.body.triangles)
         var points = [Float](repeating: 0, count: 3 * garmentBase.count), normals = points
         for (v, x) in garmentBase.enumerated() {
-            let j = grid.nearest(to: x)
-            points[3 * v] = body[j].x; points[3 * v + 1] = body[j].y; points[3 * v + 2] = body[j].z
-            normals[3 * v] = bodyNormals[j].x; normals[3 * v + 1] = bodyNormals[j].y; normals[3 * v + 2] = bodyNormals[j].z
+            let hit = surface.nearest(x)!
+            points[3 * v] = hit.point.x; points[3 * v + 1] = hit.point.y; points[3 * v + 2] = hit.point.z
+            normals[3 * v] = hit.normal.x; normals[3 * v + 1] = hit.normal.y; normals[3 * v + 2] = hit.normal.z
         }
         let pins = p.pinned.flatMap { v -> [Float] in let x = garmentBase[Int(v)]; return [x.x, x.y, x.z] }
-        return FrameInputs(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: id.frame, drivers: drivers),
+        return FrameInputs(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: id.frame, drivers: drivers, gravity: p.material.gravity),
                            blendedSkin: blended, bodyPoints: points, bodyNormals: normals, pinTargets: pins)
     }
 }

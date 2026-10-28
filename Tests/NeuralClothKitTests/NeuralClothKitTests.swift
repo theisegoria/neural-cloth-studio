@@ -81,3 +81,23 @@ import Testing
         #expect(decoded.displacement(weights: w).count == v)
     }
 }
+
+@Suite struct GravityContactTests {
+    @Test func interiorContactUsesTriangle() {
+        let search = TriangleContactSearch(positions: [[0,0,0],[10,0,0],[0,10,0]],triangles: [[0,1,2]])
+        let hit = search.nearest([3,3,-0.01])!
+        #expect(simd_distance(hit.point,[3,3,0]) < 1e-6)
+        #expect(hit.normal == SIMD3<Float>(0,0,1))
+        #expect(simd_dot(SIMD3<Float>(3,3,-0.01)-hit.point,hit.normal) < 0)
+    }
+    @Test func gravityFeatureParity() {
+        let p = DemoProject.make(segments: 4, rings: 6, seconds: 1)
+        var seq = p.sequences[0]
+        seq.rotations[0] = simd_quatf(angle: .pi/2, axis: [0,0,1])
+        let f = Kinematics.features(skeleton:p.skeleton,sequence:seq,frame:0,drivers:[0],gravity:[0,-9.81,0])
+        #expect(f.count == 15)
+        #expect(abs(f[12]+9.81)<1e-5 && abs(f[13])<1e-5)
+        let zero = Kinematics.features(skeleton:p.skeleton,sequence:seq,frame:0,drivers:[0],gravity:.zero)
+        #expect(Array(zero.suffix(3)) == [0,0,0])
+    }
+}

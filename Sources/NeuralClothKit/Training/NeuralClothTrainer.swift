@@ -330,9 +330,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                           uz: layer(p("gru.Uz"), nil), ur: layer(p("gru.Ur"), nil), un: layer(p("gru.Un"), nil))
             head = layer(p("head.W"), p("head.b"))
         }
-        let header = NeuralClothModelHeader(name: project.name, garmentVertices: V, basisSize: K, driverJoints: c.driverJoints, featureSize: F,
+        var header = NeuralClothModelHeader(name: project.name, garmentVertices: V, basisSize: K, driverJoints: c.driverJoints, featureSize: F,
                                             featureMean: dataset.featureMean, featureScale: dataset.featureScale, staticHidden: c.staticHidden,
                                             dynamicHidden: H, framesPerSecond: 1 / timeStep, hasDynamics: includeDynamics)
+        header.schema = "neural-cloth-model/2"
+        header.topologyIdentity = ClothProvenance.topology(project.garment)
+        header.materialSHA256 = try ClothProvenance.digest(project.material)
+        header.trainingSHA256 = try ClothProvenance.training(project)
         return NeuralClothModel(header: header, staticLayers: staticLayers, gru: gru, dynamicOutput: head, basis: values(basis))
     }
 }

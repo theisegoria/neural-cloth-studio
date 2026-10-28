@@ -346,7 +346,7 @@ struct PosedFrame {
         var garmentRest = p.garment.vertices
         if neural, let model = doc.model {
             let drivers = model.header.driverJoints.compactMap { p.skeleton.names.firstIndex(of: $0) }
-            let (w, next) = model.step(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: frame, drivers: drivers), state: state)
+            let (w, next) = model.step(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: frame, drivers: drivers, gravity: model.header.schema == "neural-cloth-model/2" ? p.material.gravity : nil), state: state)
             state = next
             garmentRest = zip(garmentRest, model.displacement(weights: w)).map { $0 + $1 }
         }

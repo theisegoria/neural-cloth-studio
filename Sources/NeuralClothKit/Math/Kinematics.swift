@@ -65,7 +65,7 @@ public enum Kinematics {
     /// Network input for one frame: 6D rotations of the driver joints, then the root's
     /// linear velocity and acceleration expressed in the root's own frame (finite differences;
     /// zero at the sequence start). Length 6 * drivers + 6.
-    public static func features(skeleton: Skeleton, sequence: PoseSequence, frame: Int, drivers: [Int]) -> [Float] {
+    public static func features(skeleton: Skeleton, sequence: PoseSequence, frame: Int, drivers: [Int], gravity: SIMD3<Float>? = nil) -> [Float] {
         let n = skeleton.count
         var f: [Float] = []; f.reserveCapacity(6 * drivers.count + 6)
         for j in drivers { f += rotation6D(sequence.rotation(frame: frame, joint: j, jointCount: n)) }
@@ -75,6 +75,7 @@ public enum Kinematics {
         let toRoot = simd_float3x3(sequence.rotation(frame: frame, joint: 0, jointCount: n)).transpose
         let v = toRoot * ((p0 - p1) / dt), a = toRoot * ((p0 - 2 * p1 + p2) / (dt * dt))
         f += [v.x, v.y, v.z, a.x, a.y, a.z]
+        if let gravity { let g = toRoot * gravity; f += [g.x, g.y, g.z] }
         return f
     }
 

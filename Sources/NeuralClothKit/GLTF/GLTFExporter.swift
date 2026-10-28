@@ -15,6 +15,9 @@ public enum GLTFExporter {
         if let model, model.header.garmentVertices != project.garment.vertices.count {
             throw GLTFError.invalid("the model was trained for a different garment")
         }
+        if let model, model.header.schema == "neural-cloth-model/2", model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
+            throw ClothProjectError.invalid("model topology identity differs from garment")
+        }
         var b = GLBBuilder()
         let skeleton = project.skeleton, n = skeleton.count
 
@@ -106,7 +109,7 @@ public enum GLTFExporter {
                 var state: [Float] = [], weights: [Float] = []
                 weights.reserveCapacity(frames * k)
                 for f in 0..<frames {
-                    let (w, next) = model.step(features: Kinematics.features(skeleton: skeleton, sequence: seq, frame: f, drivers: drivers), state: state)
+                    let (w, next) = model.step(features: Kinematics.features(skeleton: skeleton, sequence: seq, frame: f, drivers: drivers, gravity: model.header.schema == "neural-cloth-model/2" ? project.material.gravity : nil), state: state)
                     state = next; weights += w
                 }
                 channel(node: garmentNode, path: "weights", values: weights, type: "SCALAR", count: frames * k)

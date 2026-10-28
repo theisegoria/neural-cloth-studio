@@ -1,5 +1,6 @@
 import Accelerate
 import Foundation
+import CryptoKit
 import simd
 
 /// Dense layer y = W x + b, W row-major (outputs x inputs).
@@ -38,6 +39,9 @@ public struct GRUCell: Sendable, Equatable {
 
 public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     public var schema = NeuralClothModel.schema
+    public var topologyIdentity: String? = nil
+    public var materialSHA256: String? = nil
+    public var trainingSHA256: String? = nil
     public var name: String
     public var garmentVertices: Int
     public var basisSize: Int
@@ -105,7 +109,7 @@ extension NeuralClothModel {
         var data = Data(Self.magic)
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
         let json = try JSONEncoder().encode(header)
-        u32(Self.version); u32(UInt32(json.count)); data.append(json)
+        u32(header.schema == "neural-cloth-model/2" ? 2 : 1); u32(UInt32(json.count)); data.append(json)
         func floats(_ f: [Float]) { f.withUnsafeBytes { data.append(contentsOf: $0) } }
         for l in staticLayers { floats(l.weights); floats(l.bias) }
         if header.hasDynamics, let g = gru, let o = dynamicOutput {
@@ -125,10 +129,19 @@ extension NeuralClothModel {
         }
         func u32() throws -> UInt32 { try take(4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) } }
         guard Array(try take(4)) == Self.magic else { throw ClothProjectError.io("not a .nclothmodel file") }
-        guard try u32() == Self.version else { throw ClothProjectError.io("unsupported .nclothmodel version") }
+        let version = try u32()
+        guard version == 1 || version == 2 else { throw ClothProjectError.io("unsupported .nclothmodel version") }
         let header = try JSONDecoder().decode(NeuralClothModelHeader.self, from: try take(Int(try u32())))
-        guard header.schema == Self.schema, header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
+        guard header.schema == (version == 1 ? Self.schema : "neural-cloth-model/2"),
+              header.featureSize == 6 * header.driverJoints.count + (version == 1 ? 6 : 9), header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
         else { throw ClothProjectError.io("model header is inconsistent") }
+        if version == 2 {
+            for (value, size) in [(header.topologyIdentity, 16), (header.materialSHA256, 64), (header.trainingSHA256, 64)] {
+                guard let value, value.count == size, value.allSatisfy({ "0123456789abcdef".contains($0) }) else {
+                    throw ClothProjectError.io("model provenance is missing or malformed")
+                }
+            }
+        }
         func floats(_ n: Int) throws -> [Float] { try take(4 * n).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
         func dense(_ i: Int, _ o: Int, bias: Bool = true) throws -> DenseLayer {
             DenseLayer(inputs: i, outputs: o, weights: try floats(i * o), bias: bias ? try floats(o) : [Float](repeating: 0, count: o))
@@ -146,5 +159,33 @@ extension NeuralClothModel {
         let basis = try floats(header.basisSize * 3 * header.garmentVertices)
         guard cursor == data.count else { throw ClothProjectError.io("model file has trailing bytes") }
         self.init(header: header, staticLayers: layers, gru: gru, dynamicOutput: output, basis: basis)
+    }
+}
+
+/// Exact-order mesh binding; float32 xyz and uint32 triangles, without SIMD padding.
+public enum ClothProvenance {
+    public static func topology(_ mesh: SurfaceMesh) -> String {
+        var hash: UInt64 = 0xcbf29ce484222325
+        func word(_ word: UInt32) { for shift in stride(from: 0, to: 32, by: 8) { hash = (hash ^ UInt64((word >> shift) & 255)) &* 0x100000001b3 } }
+        for p in mesh.vertices { word(p.x.bitPattern); word(p.y.bitPattern); word(p.z.bitPattern) }
+        for t in mesh.triangles { word(t.x); word(t.y); word(t.z) }
+        return String(format: "%016llx", hash)
+    }
+    public static func training(_ project: ClothProject) throws -> String {
+        var hash = SHA256()
+        func append(_ text: String) { hash.update(data: Data(text.utf8)); hash.update(data: Data([0])) }
+        func word(_ value: Float) { var bits = value.bitPattern.littleEndian; withUnsafeBytes(of: &bits) { hash.update(data: Data($0)) } }
+        append(try digest(project.training)); append(topology(project.body)); append(topology(project.garment))
+        for name in project.skeleton.names { append(name) }
+        for sequence in project.sequences {
+            append(sequence.name); word(sequence.framesPerSecond)
+            for q in sequence.rotations { for i in 0..<4 { word(q.vector[i]) } }
+            for p in sequence.rootTranslations + sequence.translations { word(p.x); word(p.y); word(p.z) }
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+    public static func digest<T: Encodable>(_ value: T) throws -> String {
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        return SHA256.hash(data: try encoder.encode(value)).map { String(format: "%02x", $0) }.joined()
     }
 }
