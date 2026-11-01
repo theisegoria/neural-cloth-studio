@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- **Body shape input:** project schema 2 holds extra body shapes with the garment refitted to each, and model v3 takes
+  bone length and radius per shape joint as inputs. Training measures each body against its own graded rest.
+- **Gravity corpus:** a sequence can carry its own gravity, in both the features and the energy.
+- **`neural-cloth migrate`:** lifts a v2 model to v3 with unchanged output.
+- **`neural-cloth qualify`:** checks clearance of the skinned garment over every motion and shape, with `--stride`.
+
 ## 1.0.0 — 2026-10-27
 First public release.
 
