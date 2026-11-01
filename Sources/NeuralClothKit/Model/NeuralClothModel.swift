@@ -39,6 +39,7 @@ public struct GRUCell: Sendable, Equatable {
 
 public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     public var schema = NeuralClothModel.schema
+    public var featureRootJoint: String? = nil
     public var topologyIdentity: String? = nil
     public var materialSHA256: String? = nil
     public var trainingSHA256: String? = nil
@@ -136,6 +137,7 @@ extension NeuralClothModel {
               header.featureSize == 6 * header.driverJoints.count + (version == 1 ? 6 : 9), header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
         else { throw ClothProjectError.io("model header is inconsistent") }
         if version == 2 {
+            guard let root = header.featureRootJoint, !root.isEmpty else { throw ClothProjectError.io("missing feature root joint") }
             for (value, size) in [(header.topologyIdentity, 16), (header.materialSHA256, 64), (header.trainingSHA256, 64)] {
                 guard let value, value.count == size, value.allSatisfy({ "0123456789abcdef".contains($0) }) else {
                     throw ClothProjectError.io("model provenance is missing or malformed")

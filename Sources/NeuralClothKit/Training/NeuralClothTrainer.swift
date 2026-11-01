@@ -334,6 +334,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                                             featureMean: dataset.featureMean, featureScale: dataset.featureScale, staticHidden: c.staticHidden,
                                             dynamicHidden: H, framesPerSecond: 1 / timeStep, hasDynamics: includeDynamics)
         header.schema = "neural-cloth-model/2"
+        header.featureRootJoint = project.skeleton.names[0]
         header.topologyIdentity = ClothProvenance.topology(project.garment)
         header.materialSHA256 = try ClothProvenance.digest(project.material)
         header.trainingSHA256 = try ClothProvenance.training(project)

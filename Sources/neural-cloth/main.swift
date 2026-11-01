@@ -16,6 +16,7 @@ import simd
 let usage = """
 usage: neural-cloth demo <out.nclothproject>
        neural-cloth inspect <project.nclothproject>
+       neural-cloth qualify <project.nclothproject> [-o receipt.json]
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
@@ -109,6 +110,14 @@ func run() throws {
     case "inspect":
         guard let path = args.positional.first else { throw CLIError(usage) }
         inspect(try ClothProject.load(from: url(path)))
+    case "qualify":
+        guard let path = args.positional.first else { throw CLIError(usage) }
+        let report = try ClothInputQualification.evaluate(ClothProject.load(from: url(path)))
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(report)
+        if let output = args.options["-o"] { try data.write(to: url(output), options: .atomic) }
+        print(String(decoding: data, as: UTF8.self))
+        guard report.passed else { throw CLIError("input contact qualification failed") }
     case "train":
         guard let path = args.positional.first, let output = args.options["-o"] ?? args.options["--output"] else { throw CLIError(usage) }
         var project = try ClothProject.load(from: url(path))
