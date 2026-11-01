@@ -10,13 +10,13 @@ public struct ClothInputQualification: Codable, Sendable {
     public var minimumSignedDistance: Float = .greatestFiniteMagnitude
     public var requiredClearance: Float = 0.001
     public var passed: Bool { frames > 0 && samples > 0 && failedSamples == 0 }
-    public static func evaluate(_ project: ClothProject) throws -> Self {
+    public static func evaluate(_ project: ClothProject, frameStride: Int = 1) throws -> Self {
         try project.validate()
         var result = Self()
         let bary: [SIMD3<Float>] = [[1,0,0],[0,1,0],[0,0,1],[0.5,0.5,0],[0,0.5,0.5],[0.5,0,0.5],[1.0/3,1.0/3,1.0/3]]
         for variant in project.variants {
             for sequence in variant.sequences {
-                for frame in 0..<sequence.frameCount {
+                for frame in stride(from: 0, to: sequence.frameCount, by: max(frameStride, 1)) {
                     let transform = Kinematics.modelTransforms(skeleton: variant.skeleton, sequence: sequence, frame: frame)
                     let matrices = Kinematics.skinningMatrices(skeleton: variant.skeleton, model: transform)
                     let body = Kinematics.skin(variant.body.vertices, skin: variant.body.skin, matrices: matrices)

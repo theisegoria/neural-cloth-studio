@@ -16,7 +16,7 @@ import simd
 let usage = """
 usage: neural-cloth demo <out.nclothproject> [--shapes N]
        neural-cloth inspect <project.nclothproject>
-       neural-cloth qualify <project.nclothproject> [-o receipt.json]
+       neural-cloth qualify <project.nclothproject> [-o receipt.json] [--stride N]
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
@@ -114,7 +114,7 @@ func run() throws {
         inspect(try ClothProject.load(from: url(path)))
     case "qualify":
         guard let path = args.positional.first else { throw CLIError(usage) }
-        let report = try ClothInputQualification.evaluate(ClothProject.load(from: url(path)))
+        let report = try ClothInputQualification.evaluate(ClothProject.load(from: url(path)), frameStride: try args.int("--stride") ?? 1)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(report)
         if let output = args.options["-o"] { try data.write(to: url(output), options: .atomic) }
