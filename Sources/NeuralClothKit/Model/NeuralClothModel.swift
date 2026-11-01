@@ -43,6 +43,9 @@ public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     public var topologyIdentity: String? = nil
     public var materialSHA256: String? = nil
     public var trainingSHA256: String? = nil
+    /// Model v3: joints of the body-shape input and the digest of the shapes trained on.
+    public var shapeJoints: [String]? = nil
+    public var shapeSpaceSHA256: String? = nil
     public var name: String
     public var garmentVertices: Int
     public var basisSize: Int
@@ -55,15 +58,21 @@ public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     /// Frame rate the dynamic branch was trained at; the runtime resamples features to it.
     public var framesPerSecond: Float
     public var hasDynamics: Bool
+    /// Body-shape inputs after the gravity feature: bone length and radius per shape joint.
+    public var shapeSize: Int { 2 * (shapeJoints ?? []).count }
+    /// File version implied by the schema.
+    public var version: UInt32 { schema == NeuralClothModel.schema ? 3 : schema == "neural-cloth-model/2" ? 2 : 1 }
+    /// v2 and v3 take gravity and carry provenance.
+    public var hasProvenance: Bool { version >= 2 }
 }
 
 /// A trained neural cloth model. Rest-space displacement D = sum_k w_k * basis_k with
 /// w = staticMLP(f) + dynamicHead(GRU(f, h)); the engine applies the basis as K morph
 /// targets before skinning. ReLU hidden activations.
 public struct NeuralClothModel: Sendable, Equatable {
-    public static let schema = "neural-cloth-model/1"
+    public static let schema = "neural-cloth-model/3"
     public static let magic: [UInt8] = Array("NCLM".utf8)
-    public static let version: UInt32 = 1
+    public static let version: UInt32 = 3
 
     public var header: NeuralClothModelHeader
     public var staticLayers: [DenseLayer]        // hidden layers then the K-output layer
@@ -101,6 +110,39 @@ public struct NeuralClothModel: Sendable, Equatable {
     }
 }
 
+// MARK: - Migration
+extension NeuralClothModel {
+    /// Lifts a v2 model to v3. The new shape inputs get zero weights in every input layer, so the migrated model gives
+    /// exactly the old output for any body shape: it runs on any body, without having learned shape. V1 has no gravity
+    /// input or provenance, so it can only be retrained.
+    public func migrated(shapeJoints: [String] = []) throws -> NeuralClothModel {
+        guard header.version == 2 else {
+            if header.version == Self.version { return self }
+            throw ClothProjectError.io("a v1 model has no gravity input or provenance; retrain it")
+        }
+        guard Set(shapeJoints).count == shapeJoints.count else { throw ClothProjectError.io("shape joints repeat") }
+        var out = self
+        let extra = 2 * shapeJoints.count
+        out.header.schema = Self.schema; out.header.shapeJoints = shapeJoints
+        out.header.shapeSpaceSHA256 = ClothProvenance.noShapes
+        out.header.featureSize += extra
+        out.header.featureMean += [Float](repeating: 0, count: extra); out.header.featureScale += [Float](repeating: 1, count: extra)
+        func widened(_ layer: DenseLayer) -> DenseLayer {
+            var weights: [Float] = []; weights.reserveCapacity((layer.inputs + extra) * layer.outputs)
+            for o in 0..<layer.outputs {
+                weights += layer.weights[(o * layer.inputs)..<((o + 1) * layer.inputs)]
+                weights += [Float](repeating: 0, count: extra)
+            }
+            return DenseLayer(inputs: layer.inputs + extra, outputs: layer.outputs, weights: weights, bias: layer.bias)
+        }
+        out.staticLayers[0] = widened(out.staticLayers[0])
+        if var gru = out.gru {
+            gru.inputs += extra; gru.wz = widened(gru.wz); gru.wr = widened(gru.wr); gru.wn = widened(gru.wn); out.gru = gru
+        }
+        return out
+    }
+}
+
 // MARK: - .nclothmodel file
 // "NCLM" | UInt32 version | UInt32 header bytes | JSON header | float32 tensors in order:
 //   static layers (weights, bias) in order; then, when hasDynamics, GRU wz wr wn (weights, bias),
@@ -110,7 +152,7 @@ extension NeuralClothModel {
         var data = Data(Self.magic)
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
         let json = try JSONEncoder().encode(header)
-        u32(header.schema == "neural-cloth-model/2" ? 2 : 1); u32(UInt32(json.count)); data.append(json)
+        u32(header.version); u32(UInt32(json.count)); data.append(json)
         func floats(_ f: [Float]) { f.withUnsafeBytes { data.append(contentsOf: $0) } }
         for l in staticLayers { floats(l.weights); floats(l.bias) }
         if header.hasDynamics, let g = gru, let o = dynamicOutput {
@@ -131,14 +173,16 @@ extension NeuralClothModel {
         func u32() throws -> UInt32 { try take(4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) } }
         guard Array(try take(4)) == Self.magic else { throw ClothProjectError.io("not a .nclothmodel file") }
         let version = try u32()
-        guard version == 1 || version == 2 else { throw ClothProjectError.io("unsupported .nclothmodel version") }
+        guard (1...Self.version).contains(version) else { throw ClothProjectError.io("unsupported .nclothmodel version") }
         let header = try JSONDecoder().decode(NeuralClothModelHeader.self, from: try take(Int(try u32())))
-        guard header.schema == (version == 1 ? Self.schema : "neural-cloth-model/2"),
-              header.featureSize == 6 * header.driverJoints.count + (version == 1 ? 6 : 9), header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
+        guard header.version == version,
+              header.featureSize == 6 * header.driverJoints.count + (version == 1 ? 6 : 9) + header.shapeSize, header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
         else { throw ClothProjectError.io("model header is inconsistent") }
-        if version == 2 {
+        if version < 3, header.shapeJoints != nil || header.shapeSpaceSHA256 != nil { throw ClothProjectError.io("shape input needs model v3") }
+        if version >= 2 {
             guard let root = header.featureRootJoint, !root.isEmpty else { throw ClothProjectError.io("missing feature root joint") }
-            for (value, size) in [(header.topologyIdentity, 16), (header.materialSHA256, 64), (header.trainingSHA256, 64)] {
+            let digests = [(header.topologyIdentity, 16), (header.materialSHA256, 64), (header.trainingSHA256, 64)] + (version >= 3 ? [(header.shapeSpaceSHA256, 64)] : [])
+            for (value, size) in digests {
                 guard let value, value.count == size, value.allSatisfy({ "0123456789abcdef".contains($0) }) else {
                     throw ClothProjectError.io("model provenance is missing or malformed")
                 }
@@ -166,6 +210,19 @@ extension NeuralClothModel {
 
 /// Exact-order mesh binding; float32 xyz and uint32 triangles, without SIMD padding.
 public enum ClothProvenance {
+    /// Digest of an empty shape set.
+    public static let noShapes = SHA256.hash(data: Data()).map { String(format: "%02x", $0) }.joined()
+    public static func shapes(_ project: ClothProject) -> String {
+        guard !project.shapes.isEmpty else { return noShapes }
+        var hash = SHA256()
+        func floats(_ values: [Float]) { values.withUnsafeBytes { hash.update(bufferPointer: $0) } }
+        for s in project.shapes {
+            hash.update(data: Data(s.name.utf8)); hash.update(data: Data([0]))
+            floats(s.bodyDeltas.flatMap { [$0.x, $0.y, $0.z] }); floats(s.garmentDeltas.flatMap { [$0.x, $0.y, $0.z] })
+            floats(s.restLocal.flatMap(\.flatColumns)); floats(s.inverseBind.flatMap(\.flatColumns))
+        }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
     public static func topology(_ mesh: SurfaceMesh) -> String {
         var hash: UInt64 = 0xcbf29ce484222325
         func word(_ word: UInt32) { for shift in stride(from: 0, to: 32, by: 8) { hash = (hash ^ UInt64((word >> shift) & 255)) &* 0x100000001b3 } }
@@ -179,8 +236,10 @@ public enum ClothProvenance {
         func word(_ value: Float) { var bits = value.bitPattern.littleEndian; withUnsafeBytes(of: &bits) { hash.update(data: Data($0)) } }
         append(try digest(project.training)); append(topology(project.body)); append(topology(project.garment))
         for name in project.skeleton.names { append(name) }
+        append(shapes(project))
         for sequence in project.sequences {
             append(sequence.name); word(sequence.framesPerSecond)
+            if let g = sequence.gravity { word(g.x); word(g.y); word(g.z) }
             for q in sequence.rotations { for i in 0..<4 { word(q.vector[i]) } }
             for p in sequence.rootTranslations + sequence.translations { word(p.x); word(p.y); word(p.z) }
         }

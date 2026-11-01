@@ -5,6 +5,7 @@ import simd
 /// (never on the network), so they are computed once on the CPU and cached.
 public struct FrameInputs: Sendable {
     public var features: [Float]          // raw (unnormalised) features, length F
+    public var gravity: [Float]           // 3: this frame's gravity, m/s^2
     public var blendedSkin: [Float]       // V x 12: per-vertex blended 3x4 skin matrix rows
     public var bodyPoints: [Float]        // V x 3: nearest posed body point to each skinned garment vertex
     public var bodyNormals: [Float]       // V x 3: that body point's normal
@@ -14,10 +15,14 @@ public struct FrameInputs: Sendable {
 /// Frames of every pose sequence, sampled as windows of consecutive frames for the dynamic
 /// branch and the inertia loss. Deterministic for a given seed.
 public final class TrainingDataset: @unchecked Sendable {
-    public struct FrameID: Hashable, Sendable { public var sequence: Int; public var frame: Int }
+    public struct FrameID: Hashable, Sendable { public var sequence: Int; public var frame: Int; public var shape: Int = 0 }
     public let project: ClothProject
     public let drivers: [Int]
     public let featureSize: Int
+    /// The project's body, then each body shape.
+    public let variants: [ClothProject]
+    public let rests: [ClothRest]
+    public let shapeInputs: [[Float]]
     public private(set) var featureMean: [Float] = []
     public private(set) var featureScale: [Float] = []
     private var cache: [FrameID: FrameInputs] = [:]
@@ -29,7 +34,10 @@ public final class TrainingDataset: @unchecked Sendable {
         try project.validate()
         self.project = project
         drivers = project.training.driverJoints.map { name in project.skeleton.names.firstIndex(of: name)! }
-        featureSize = 6 * drivers.count + 9
+        featureSize = 6 * drivers.count + 9 + project.shapeInputSize
+        variants = project.variants
+        rests = variants.map { ClothRest(project: $0) }
+        shapeInputs = variants.map { $0.shapeFeatures() }
         let perFrame = project.garment.vertices.count * 18 * 4 + featureSize * 4
         cacheLimit = max(64, cacheBytes / max(perFrame, 1))
         random = SplitMix64(seed: project.training.seed)
@@ -41,11 +49,17 @@ public final class TrainingDataset: @unchecked Sendable {
         var sum = [Double](repeating: 0, count: featureSize), sum2 = sum, n = 0.0
         for (s, seq) in project.sequences.enumerated() {
             for f in 0..<seq.frameCount {
-                let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers, gravity: project.material.gravity)
-                for i in 0..<featureSize { sum[i] += Double(x[i]); sum2[i] += Double(x[i]) * Double(x[i]) }
+                let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers, gravity: seq.gravity ?? project.material.gravity)
+                let motion = x.count
+                for i in 0..<motion { sum[i] += Double(x[i]); sum2[i] += Double(x[i]) * Double(x[i]) }
                 n += 1
             }
         }
+        // Each shape counts as much as the whole corpus: every shape is seen with every frame.
+        let motion = featureSize - project.shapeInputSize
+        for shape in shapeInputs { for (i, x) in shape.enumerated() {
+            sum[motion + i] += Double(x) * n / Double(shapeInputs.count); sum2[motion + i] += Double(x) * Double(x) * n / Double(shapeInputs.count)
+        } }
         featureMean = sum.map { Float($0 / n) }
         featureScale = (0..<featureSize).map { i in
             let variance = max(sum2[i] / n - (sum[i] / n) * (sum[i] / n), 0)
@@ -63,7 +77,8 @@ public final class TrainingDataset: @unchecked Sendable {
         for _ in 0..<batch {
             let (s, seq) = eligible[Int(random.next() % UInt64(eligible.count))]
             let start = Int(random.next() % UInt64(seq.frameCount - window + 1))
-            for t in 0..<window { ids.append(FrameID(sequence: s, frame: start + t)) }
+            let shape = variants.count > 1 ? Int(random.next() % UInt64(variants.count)) : 0
+            for t in 0..<window { ids.append(FrameID(sequence: s, frame: start + t, shape: shape)) }
         }
         return ids
     }
@@ -88,7 +103,7 @@ public final class TrainingDataset: @unchecked Sendable {
     }
 
     private func compute(_ id: FrameID) -> FrameInputs {
-        let p = project, seq = p.sequences[id.sequence]
+        let p = variants[id.shape], seq = p.sequences[id.sequence]
         let model = Kinematics.modelTransforms(skeleton: p.skeleton, sequence: seq, frame: id.frame)
         let matrices = Kinematics.skinningMatrices(skeleton: p.skeleton, model: model)
         var blended = [Float](repeating: 0, count: 12 * p.garment.vertices.count)
@@ -103,7 +118,9 @@ public final class TrainingDataset: @unchecked Sendable {
             normals[3 * v] = hit.normal.x; normals[3 * v + 1] = hit.normal.y; normals[3 * v + 2] = hit.normal.z
         }
         let pins = p.pinned.flatMap { v -> [Float] in let x = garmentBase[Int(v)]; return [x.x, x.y, x.z] }
-        return FrameInputs(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: id.frame, drivers: drivers, gravity: p.material.gravity),
+        let gravity = seq.gravity ?? p.material.gravity
+        return FrameInputs(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: id.frame, drivers: drivers, gravity: gravity) + shapeInputs[id.shape],
+                           gravity: [gravity.x, gravity.y, gravity.z],
                            blendedSkin: blended, bodyPoints: points, bodyNormals: normals, pinTargets: pins)
     }
 }

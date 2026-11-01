@@ -121,17 +121,30 @@ bending energy on the folds that result. Reproduce it with `neural-cloth evaluat
 - `pose.<i>.rotations.f32`: frames × joints × quaternion xyzw (joint-local);
 - `pose.<i>.root.f32`: frames × 3;
 - `pose.<i>.translations.f32`: optional frames × joints × 3 local joint translations, for rigs that move joints below the root;
+- `shape.<i>.body.f32` and `shape.<i>.garment.f32`: optional per-vertex deltas for each extra body shape, with the
+  garment refitted to that body;
+- `shape.<i>.rest.f32`, `shape.<i>.inverse_bind.f32`: that shape's skeleton, joints × 16 floats;
 - `model.nclothmodel`: the trained model, when the app saved one with the project.
+
+A sequence may carry its own `gravity` in `project.json`, so a corpus can repeat a motion under different gravity.
+`training.shapeJoints` names the joints measured for the body-shape input. Schema 1 projects still load.
 
 Units are metres, kilograms and seconds, with +Y up. Parents precede children in the skeleton.
 
 **Model `Name.nclothmodel`.** In order:
-1. `"NCLM"`, then a UInt32 version (1) and the UInt32 header length.
+1. `"NCLM"`, then a UInt32 version (3) and the UInt32 header length.
 2. A JSON header: vertex count, K, driver joints, feature normalisation, layer sizes, fps and whether it has
-   dynamics.
+   dynamics, plus provenance digests and the shape joints.
 3. float32 tensors, starting with the static layers (row-major weights, then bias).
 4. If it has dynamics: the GRU `Wz Wr Wn` (weights and bias), then `Uz Ur Un` (weights only), then the dynamic head.
 5. The basis, K × 3V.
+
+The input is 6 per driver joint, then root velocity, acceleration and gravity (9), then 2 per shape joint: the length of
+the joint's longest child bone and the mean distance from that bone of the vertices it dominates. These are measured from
+the body itself, so any body on the skeleton can be fed in without a shared coefficient space.
+
+Version 1 and 2 files still load. `neural-cloth migrate` lifts v2 to v3 with zero weights on the new inputs, so its
+output is unchanged for every shape. A v1 file has no gravity input or provenance and has to be retrained.
 
 ## Licence
 MIT. See [LICENSE](LICENSE).

@@ -14,12 +14,13 @@ import simd
 //   neural-cloth export-gltf <project> [model] -o <out.glb> the rig, body and garment (+ baked model) as glTF
 
 let usage = """
-usage: neural-cloth demo <out.nclothproject>
+usage: neural-cloth demo <out.nclothproject> [--shapes N]
        neural-cloth inspect <project.nclothproject>
        neural-cloth qualify <project.nclothproject> [-o receipt.json]
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
+       neural-cloth migrate <model.nclothmodel> -o <out.nclothmodel> [--shape-joints a,b,c]
        neural-cloth scene <scene.glb|scene.gltf>
        neural-cloth import <scene.glb|scene.gltf> -o <out.nclothproject> [--body NAME] [--garment NAME]
                            [--clips NAME,NAME] [--fps N] [--name NAME]
@@ -65,6 +66,7 @@ func inspect(_ project: ClothProject) {
       skeleton    \(project.skeleton.count) joints; drivers \(project.training.driverJoints.joined(separator: ", "))
       body        \(project.body.vertices.count) vertices, \(project.body.triangles.count) triangles
       garment     \(project.garment.vertices.count) vertices, \(project.garment.triangles.count) triangles, \(rest.hinges.count) hinges, \(project.pinned.count) pinned, \(String(format: "%.3f", mass)) kg
+      body shapes \(project.shapes.count) beyond the base body; shape inputs \(project.shapeInputSize)
       sequences   \(project.sequences.map { "\($0.name) (\($0.frameCount) frames @ \($0.framesPerSecond) fps)" }.joined(separator: "; "))
       network     K=\(project.training.basisSize), static \(project.training.staticHidden), GRU \(project.training.dynamicHidden), window \(project.training.window), batch \(project.training.batchSize)
     """)
@@ -106,7 +108,7 @@ func run() throws {
     switch all[1] {
     case "demo":
         guard let out = args.positional.first else { throw CLIError(usage) }
-        try DemoProject.make().save(to: url(out)); print("wrote \(out)")
+        try DemoProject.make(shapes: try args.int("--shapes") ?? 0).save(to: url(out)); print("wrote \(out)")
     case "inspect":
         guard let path = args.positional.first else { throw CLIError(usage) }
         inspect(try ClothProject.load(from: url(path)))
@@ -145,6 +147,12 @@ func run() throws {
     case "evaluate":
         guard args.positional.count == 2 else { throw CLIError(usage) }
         try evaluate(try ClothProject.load(from: url(args.positional[0])), try NeuralClothModel(data: try Data(contentsOf: url(args.positional[1]))))
+    case "migrate":
+        guard let path = args.positional.first, let output = args.options["-o"] ?? args.options["--output"] else { throw CLIError(usage) }
+        let joints = args.options["--shape-joints"].map { $0.split(separator: ",").map(String.init) } ?? []
+        let model = try NeuralClothModel(data: try Data(contentsOf: url(path))).migrated(shapeJoints: joints)
+        try model.encoded().write(to: url(output), options: .atomic)
+        print("wrote \(output) (schema \(model.header.schema), \(model.header.shapeSize) shape inputs)")
     case "scene":
         guard let path = args.positional.first else { throw CLIError(usage) }
         describe(try GLTFImporter.inspect(url(path)))

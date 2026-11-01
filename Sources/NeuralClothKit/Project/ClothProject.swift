@@ -50,6 +50,8 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
     public var staticSteps: Int = 20_000
     public var dynamicSteps: Int = 20_000
     public var seed: UInt64 = 1
+    /// Joints measured for the body-shape input: bone length and mean radius each. Empty or nil: no shape input.
+    public var shapeJoints: [String]? = nil
     /// Loss weights (dimensionless multipliers on the physical energies).
     public var weights = LossWeights()
     public init() {}
@@ -57,6 +59,9 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
         guard !driverJoints.isEmpty, Set(driverJoints).count == driverJoints.count,
               driverJoints.allSatisfy(jointNames.contains) else {
             throw ClothProjectError.invalid("driver joints must be unique skeleton joints")
+        }
+        guard Set(shapeJoints ?? []).count == (shapeJoints ?? []).count, (shapeJoints ?? []).allSatisfy(jointNames.contains) else {
+            throw ClothProjectError.invalid("shape joints must be unique skeleton joints")
         }
         guard (1...512).contains(basisSize), !staticHidden.isEmpty, staticHidden.allSatisfy({ (8...2048).contains($0) }),
               (8...1024).contains(dynamicHidden), (3...64).contains(window), (1...256).contains(batchSize),
@@ -83,6 +88,8 @@ public struct Skeleton: Sendable, Equatable {
         self.names = names; self.parents = parents; self.restLocal = restLocal; self.inverseBind = inverseBind
     }
     public var count: Int { names.count }
+    /// Added to animated local translations, so a clip authored on the base skeleton plays on a shaped one.
+    public var translationOffsets: [SIMD3<Float>] = []
     public func validate() throws {
         let n = names.count
         guard n > 0, n <= 65_536, parents.count == n, restLocal.count == n, inverseBind.count == n,
@@ -140,11 +147,13 @@ public struct PoseSequence: Sendable, Equatable {
     /// root (for example a pelvis under a static root bone). Empty: every non-root joint keeps
     /// its rest translation. The root's entries are ignored in favour of `rootTranslations`.
     public var translations: [SIMD3<Float>]
+    /// Gravity for this sequence, m/s^2. Nil uses the material's. A corpus repeats motions under different gravity.
+    public var gravity: SIMD3<Float>?
     public var frameCount: Int { rootTranslations.count }
     public init(name: String, framesPerSecond: Float, rotations: [simd_quatf], rootTranslations: [SIMD3<Float>],
-                translations: [SIMD3<Float>] = []) {
+                translations: [SIMD3<Float>] = [], gravity: SIMD3<Float>? = nil) {
         self.name = name; self.framesPerSecond = framesPerSecond; self.rotations = rotations; self.rootTranslations = rootTranslations
-        self.translations = translations
+        self.translations = translations; self.gravity = gravity
     }
     public func rotation(frame: Int, joint: Int, jointCount: Int) -> simd_quatf { rotations[frame * jointCount + joint] }
     public func validate(jointCount: Int) throws {
@@ -161,6 +170,18 @@ public struct PoseSequence: Sendable, Equatable {
     }
 }
 
+/// One body shape on the shared topology: the shaped body and skeleton, and the garment refitted to that body.
+public struct BodyShape: Sendable, Equatable {
+    public var name: String
+    public var bodyDeltas: [SIMD3<Float>]
+    public var garmentDeltas: [SIMD3<Float>]
+    public var restLocal: [simd_float4x4]
+    public var inverseBind: [simd_float4x4]
+    public init(name: String, bodyDeltas: [SIMD3<Float>], garmentDeltas: [SIMD3<Float>], restLocal: [simd_float4x4], inverseBind: [simd_float4x4]) {
+        self.name = name; self.bodyDeltas = bodyDeltas; self.garmentDeltas = garmentDeltas; self.restLocal = restLocal; self.inverseBind = inverseBind
+    }
+}
+
 public struct ClothProject: Sendable, Equatable {
     public var name: String
     public var skeleton: Skeleton
@@ -171,11 +192,33 @@ public struct ClothProject: Sendable, Equatable {
     public var material: ClothMaterial
     public var training: TrainingConfiguration
     public var sequences: [PoseSequence]
+    /// Extra body shapes. The project's own body is always trained too.
+    public var shapes: [BodyShape] = []
 
     public init(name: String, skeleton: Skeleton, body: SurfaceMesh, garment: SurfaceMesh, pinned: [UInt32] = [],
-                material: ClothMaterial = .init(), training: TrainingConfiguration = .init(), sequences: [PoseSequence]) {
+                material: ClothMaterial = .init(), training: TrainingConfiguration = .init(), sequences: [PoseSequence], shapes: [BodyShape] = []) {
         self.name = name; self.skeleton = skeleton; self.body = body; self.garment = garment; self.pinned = pinned
-        self.material = material; self.training = training; self.sequences = sequences
+        self.material = material; self.training = training; self.sequences = sequences; self.shapes = shapes
+    }
+
+    public var shapeInputSize: Int { 2 * (training.shapeJoints ?? []).count }
+
+    /// The project's own body followed by each shape, as plain projects with no further shapes.
+    public var variants: [ClothProject] {
+        var base = self; base.shapes = []
+        return [base] + shapes.map { shape in
+            var v = base
+            v.body.vertices = zip(body.vertices, shape.bodyDeltas).map { $0 + $1 }
+            v.garment.vertices = zip(garment.vertices, shape.garmentDeltas).map { $0 + $1 }
+            v.skeleton.restLocal = shape.restLocal; v.skeleton.inverseBind = shape.inverseBind
+            v.skeleton.translationOffsets = zip(shape.restLocal, skeleton.restLocal).map { a, b in SIMD3(a.columns.3.x - b.columns.3.x, a.columns.3.y - b.columns.3.y, a.columns.3.z - b.columns.3.z) }
+            return v
+        }
+    }
+
+    public func shapeFeatures() -> [Float] {
+        let joints = (training.shapeJoints ?? []).map { name in skeleton.names.firstIndex(of: name)! }
+        return Kinematics.shapeFeatures(skeleton: skeleton, body: body, joints: joints)
     }
 
     public func validate() throws {
@@ -185,7 +228,18 @@ public struct ClothProject: Sendable, Equatable {
         try material.validate()
         try training.validate(jointNames: Set(skeleton.names))
         guard !sequences.isEmpty else { throw ClothProjectError.invalid("a project needs at least one pose sequence") }
-        for s in sequences { try s.validate(jointCount: skeleton.count) }
+        for s in sequences {
+            try s.validate(jointCount: skeleton.count)
+            if let g = s.gravity, !(g.x.isFinite && g.y.isFinite && g.z.isFinite) { throw ClothProjectError.invalid("sequence \(s.name) gravity must be finite") }
+        }
+        guard shapes.isEmpty || shapeInputSize > 0 else { throw ClothProjectError.invalid("body shapes need training.shapeJoints") }
+        for s in shapes {
+            guard s.bodyDeltas.count == body.vertices.count, s.garmentDeltas.count == garment.vertices.count,
+                  s.restLocal.count == skeleton.count, s.inverseBind.count == skeleton.count,
+                  (s.bodyDeltas + s.garmentDeltas).allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
+                throw ClothProjectError.invalid("shape \(s.name) arrays disagree with the project or are not finite")
+            }
+        }
         guard pinned.allSatisfy({ Int($0) < garment.vertices.count }), Set(pinned).count == pinned.count else {
             throw ClothProjectError.invalid("pinned vertices out of range or repeated")
         }

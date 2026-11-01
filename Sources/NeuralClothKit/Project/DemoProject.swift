@@ -4,7 +4,7 @@ import simd
 /// A self-contained demo: a two-bone arm (shoulder, elbow) wearing a loose sleeve, with an
 /// elbow-flexion motion. Small enough to train in minutes; useful for tests and first runs.
 public enum DemoProject {
-    public static func make(segments: Int = 48, rings: Int = 24, seconds: Float = 4, framesPerSecond: Float = 30) -> ClothProject {
+    public static func make(segments: Int = 48, rings: Int = 24, seconds: Float = 4, framesPerSecond: Float = 30, shapes: Int = 0) -> ClothProject {
         let armLength: Float = 0.6, elbowX: Float = 0.3
         // Skeleton: root at the shoulder, elbow at 0.3 m along +X.
         let names = ["shoulder", "elbow"], parents: [Int32] = [-1, 0]
@@ -52,9 +52,19 @@ public enum DemoProject {
         training.basisSize = 32; training.staticHidden = [128, 128]; training.dynamicHidden = 64
         training.staticSteps = 4_000; training.dynamicSteps = 2_000; training.batchSize = 8; training.window = 8
         var material = ClothMaterial(); material.stretchStiffness = 2_000
+        if shapes > 0 { training.shapeJoints = ["shoulder"] }
+        // Each shape thickens the arm and refits the sleeve by the same radial offset, keeping the clearance.
+        let bodyShapes = (0..<shapes).map { i -> BodyShape in
+            let extra = 0.01 * Float(i + 1)
+            func radial(_ mesh: SurfaceMesh) -> [SIMD3<Float>] {
+                mesh.vertices.map { p in let r = SIMD3(0, p.y, p.z); return simd_normalize(r) * extra }
+            }
+            return BodyShape(name: "thick \(i + 1)", bodyDeltas: radial(body), garmentDeltas: radial(garment), restLocal: restLocal, inverseBind: inverseBind)
+        }
         return ClothProject(name: "Demo sleeve", skeleton: skeleton, body: body, garment: garment, pinned: pinned,
                             material: material, training: training,
-                            sequences: [PoseSequence(name: "elbow flexion", framesPerSecond: framesPerSecond, rotations: rotations, rootTranslations: roots)])
+                            sequences: [PoseSequence(name: "elbow flexion", framesPerSecond: framesPerSecond, rotations: rotations, rootTranslations: roots)],
+                            shapes: bodyShapes)
     }
     static func translation(_ t: SIMD3<Float>) -> simd_float4x4 {
         var m = matrix_identity_float4x4; m.columns.3 = SIMD4(t, 1); return m

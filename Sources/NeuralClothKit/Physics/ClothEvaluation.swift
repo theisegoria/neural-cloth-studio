@@ -14,33 +14,43 @@ public struct ClothEvaluation: Sendable, Equatable {
         guard model.header.garmentVertices == project.garment.vertices.count else {
             throw ClothProjectError.invalid("the model was trained for a different garment")
         }
-        if model.header.schema == "neural-cloth-model/2", model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
+        if model.header.hasProvenance, model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
             throw ClothProjectError.invalid("model topology identity differs from garment")
         }
         let drivers = try model.header.driverJoints.map { name in
             guard let j = project.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("driver joint \(name) is missing") }
             return j
         }
-        let rest = ClothRest(project: project)
         var skinned = ClothEnergy.Terms(), neural = ClothEnergy.Terms(), frames = 0
-        for seq in project.sequences {
-            var state: [Float] = []
-            for f in 0..<seq.frameCount {
-                guard shouldContinue() else { break }
-                let matrices = Kinematics.skinningMatrices(skeleton: project.skeleton, model: Kinematics.modelTransforms(skeleton: project.skeleton, sequence: seq, frame: f))
-                let base = Kinematics.skin(project.garment.vertices, skin: project.garment.skin, matrices: matrices)
-                let body = Kinematics.skin(project.body.vertices, skin: project.body.skin, matrices: matrices)
-                let surface = TriangleContactSearch(positions: body, triangles: project.body.triangles)
-                let (w, next) = model.step(features: Kinematics.features(skeleton: project.skeleton, sequence: seq, frame: f, drivers: drivers, gravity: model.header.schema == "neural-cloth-model/2" ? project.material.gravity : nil), state: state)
-                state = next
-                let displaced = zip(project.garment.vertices, model.displacement(weights: w)).map { $0 + $1 }
-                let posed = Kinematics.skin(displaced, skin: project.garment.skin, matrices: matrices)
-                let contacts = base.map { surface.nearest($0)! }
-                let points = contacts.map(\.point), pointNormals = contacts.map(\.normal)
-                let neuralContacts = posed.map { surface.nearest($0)! }
-                skinned.accumulate(ClothEnergy.evaluate(project: project, rest: rest, positions: base, bodyPoints: points, bodyNormals: pointNormals))
-                neural.accumulate(ClothEnergy.evaluate(project: project, rest: rest, positions: posed, bodyPoints: neuralContacts.map(\.point), bodyNormals: neuralContacts.map(\.normal)))
-                frames += 1
+        // A model with shape inputs is measured on every body it was trained for. Older models see the base body only.
+        for variant in model.header.shapeSize > 0 ? project.variants : [project] {
+            let rest = ClothRest(project: variant)
+            let shape = model.header.shapeSize > 0 ? Kinematics.shapeFeatures(skeleton: variant.skeleton, body: variant.body, joints: try (model.header.shapeJoints ?? []).map { name in
+                guard let j = variant.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("shape joint \(name) is missing") }
+                return j
+            }) : []
+            for seq in variant.sequences {
+                var state: [Float] = []
+                for f in 0..<seq.frameCount {
+                    guard shouldContinue() else { break }
+                    let matrices = Kinematics.skinningMatrices(skeleton: variant.skeleton, model: Kinematics.modelTransforms(skeleton: variant.skeleton, sequence: seq, frame: f))
+                    let base = Kinematics.skin(variant.garment.vertices, skin: variant.garment.skin, matrices: matrices)
+                    let body = Kinematics.skin(variant.body.vertices, skin: variant.body.skin, matrices: matrices)
+                    let surface = TriangleContactSearch(positions: body, triangles: variant.body.triangles)
+                    let gravity = seq.gravity ?? variant.material.gravity
+                    let input = Kinematics.features(skeleton: variant.skeleton, sequence: seq, frame: f, drivers: drivers, gravity: model.header.hasProvenance ? gravity : nil) + shape
+                    let (w, next) = model.step(features: input, state: state)
+                    state = next
+                    let displaced = zip(variant.garment.vertices, model.displacement(weights: w)).map { $0 + $1 }
+                    let posed = Kinematics.skin(displaced, skin: variant.garment.skin, matrices: matrices)
+                    let contacts = base.map { surface.nearest($0)! }
+                    let points = contacts.map(\.point), pointNormals = contacts.map(\.normal)
+                    let neuralContacts = posed.map { surface.nearest($0)! }
+                    var measured = variant; measured.material.gravity = gravity
+                    skinned.accumulate(ClothEnergy.evaluate(project: measured, rest: rest, positions: base, bodyPoints: points, bodyNormals: pointNormals))
+                    neural.accumulate(ClothEnergy.evaluate(project: measured, rest: rest, positions: posed, bodyPoints: neuralContacts.map(\.point), bodyNormals: neuralContacts.map(\.normal)))
+                    frames += 1
+                }
             }
         }
         let n = Double(max(frames, 1))

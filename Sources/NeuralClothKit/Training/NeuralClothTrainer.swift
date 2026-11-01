@@ -39,8 +39,12 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     let timeStep: Float
 
     // Placeholders.
-    let features: MPSGraphTensor, skin: MPSGraphTensor, bodyPoints: MPSGraphTensor, bodyNormals: MPSGraphTensor
+    let features: MPSGraphTensor, skin: MPSGraphTensor, bodyPoints: MPSGraphTensor, bodyNormals: MPSGraphTensor, gravityInput: MPSGraphTensor
     let pinTargets: MPSGraphTensor?
+    /// Rest quantities of the graded garment: constants for one body, per-frame placeholders across body shapes.
+    struct RestTensors { var positions, m00, m10, m01, m11, area, angle, hingeWeight, mass: MPSGraphTensor }
+    private(set) var restTensors: RestTensors!
+    let graded: Bool
     // Parameters.
     struct Parameter { let name: String; let value: MPSGraphTensor; let shape: [Int] }
     private(set) var staticParameters: [Parameter] = [], dynamicParameters: [Parameter] = []
@@ -66,6 +70,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         bodyPoints = graph.placeholder(shape: [N, V, 3].ns, dataType: .float32, name: "bodyPoints")
         bodyNormals = graph.placeholder(shape: [N, V, 3].ns, dataType: .float32, name: "bodyNormals")
         pinTargets = P > 0 ? graph.placeholder(shape: [N, P, 3].ns, dataType: .float32, name: "pinTargets") : nil
+        gravityInput = graph.placeholder(shape: [N, 1, 3].ns, dataType: .float32, name: "gravity")
+        graded = dataset.variants.count > 1
         build()
     }
 
@@ -105,8 +111,23 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         graph.gather(withUpdatesTensor: p, indicesTensor: idx, axis: 1, batchDimensions: 0, name: nil)
     }
 
+    private func makeRestTensors() -> RestTensors {
+        let tri = project.garment.triangles.count, hinges = rest.hinges.count
+        func tensor(_ name: String, _ values: [Float], _ size: Int, _ width: Int = 1) -> MPSGraphTensor {
+            graded ? graph.placeholder(shape: [N, size, width].ns, dataType: .float32, name: name) : constant(values, [1, size, width])
+        }
+        let mi = rest.inverseRest
+        return RestTensors(positions: tensor("restPositions", project.garment.vertices.flatMap { [$0.x, $0.y, $0.z] }, V, 3),
+                           m00: tensor("m00", mi.map(\.x), tri), m10: tensor("m10", mi.map(\.y), tri),
+                           m01: tensor("m01", mi.map(\.z), tri), m11: tensor("m11", mi.map(\.w), tri),
+                           area: tensor("restArea", rest.restArea, tri), angle: tensor("restAngle", rest.restAngle, hinges),
+                           hingeWeight: tensor("hingeWeight", rest.hingeWeight.map { $0 * project.material.bendingStiffness }, hinges),
+                           mass: tensor("vertexMass", rest.vertexMass, V))
+    }
+
     private func build() {
         random = SplitMix64(seed: project.training.seed)
+        restTensors = makeRestTensors()
         let c = project.training
         // Static MLP (He init) and basis (small; starts at the skinned garment).
         var inputs = F
@@ -162,8 +183,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         let m = project.material, w = project.training.weights, (lambda, mu) = m.lame
         // Posed garment P [N, V, 3] = A [N,V,3,4] * [rest + D; 1].
         let displacement = graph.reshape(graph.matrixMultiplication(primary: weights, secondary: basis.value, name: nil), shape: [N, V, 3].ns, name: nil)
-        let restTensor = constant(project.garment.vertices.flatMap { [$0.x, $0.y, $0.z] }, [1, V, 3])
-        let local = add(restTensor, displacement)
+        let r = restTensors!
+        let local = add(r.positions, displacement)
         let homogeneous = graph.reshape(graph.concatTensors([local, graph.constant(1, shape: [N, V, 1].ns, dataType: .float32)], dimension: 2, name: nil),
                                         shape: [N, V, 4, 1].ns, name: nil)
         let posed = graph.reshape(graph.matrixMultiplication(primary: skin, secondary: homogeneous, name: nil), shape: [N, V, 3].ns, name: nil)
@@ -174,16 +195,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         let x0 = gather(posed, indices(tri.map { Int32($0.x) })), x1 = gather(posed, indices(tri.map { Int32($0.y) }))
         let x2 = gather(posed, indices(tri.map { Int32($0.z) }))
         let e1 = sub(x1, x0), e2 = sub(x2, x0)
-        let mi = rest.inverseRest
-        let m00 = constant(mi.map(\.x), [1, tri.count, 1]), m10 = constant(mi.map(\.y), [1, tri.count, 1])
-        let m01 = constant(mi.map(\.z), [1, tri.count, 1]), m11 = constant(mi.map(\.w), [1, tri.count, 1])
-        let f0 = add(mul(e1, m00), mul(e2, m10)), f1 = add(mul(e1, m01), mul(e2, m11))
+        let f0 = add(mul(e1, r.m00), mul(e2, r.m10)), f1 = add(mul(e1, r.m01), mul(e2, r.m11))
         let half = scalar(0.5), one = scalar(1)
         let e00 = mul(half, sub(dot(f0, f0), one)), e11 = mul(half, sub(dot(f1, f1), one)), e01 = mul(half, dot(f0, f1))
         let trace = add(e00, e11)
         let trace2 = add(add(mul(e00, e00), mul(e11, e11)), mul(scalar(2), mul(e01, e01)))
         let psi = add(mul(scalar(mu), trace2), mul(scalar(0.5 * lambda), mul(trace, trace)))
-        let membrane = graph.division(sum(mul(constant(rest.restArea, [1, tri.count, 1]), psi), axes: [0, 1, 2]), frames, name: nil)
+        let membrane = graph.division(sum(mul(r.area, psi), axes: [0, 1, 2]), frames, name: nil)
 
         // Bending (discrete shells).
         var bending = scalar(0)
@@ -195,14 +213,14 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             let length = graph.squareRoot(with: dot(e, e), name: nil)
             let sine = graph.division(dot(cross(nA, nB), e), length, name: nil), cosine = dot(nA, nB)
             let angle = graph.atan2(withPrimaryTensor: sine, secondaryTensor: cosine, name: nil)
-            let d = sub(angle, constant(rest.restAngle, [1, hg.count, 1]))
-            let perHinge = mul(constant(rest.hingeWeight.map { $0 * m.bendingStiffness }, [1, hg.count, 1]), mul(d, d))
+            let d = sub(angle, r.angle)
+            let perHinge = mul(r.hingeWeight, mul(d, d))
             bending = graph.division(sum(perHinge, axes: [0, 1, 2]), frames, name: nil)
         }
 
         // Gravity potential.
-        let mass = constant(rest.vertexMass, [1, V, 1])
-        let height = dot(posed, constant([m.gravity.x, m.gravity.y, m.gravity.z], [1, 1, 3]))
+        let mass = r.mass
+        let height = dot(posed, gravityInput)
         let gravity = graph.division(graph.negative(with: sum(mul(mass, height), axes: [0, 1, 2]), name: nil), frames, name: nil)
 
         // Body collision: cubic penalty below the margin along the body normal.
@@ -227,7 +245,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             let cc = graph.sliceTensor(windows, dimension: 1, start: 0, length: T - 2, name: nil)
             let acceleration = add(sub(a, mul(scalar(2), b)), cc)
             let perVertex = sum(mul(acceleration, acceleration), axes: [3])                        // [B, T-2, V, 1]
-            let weighted = mul(constant(rest.vertexMass, [1, 1, V, 1]), perVertex)
+            let windowMass = graded ? graph.sliceTensor(graph.reshape(r.mass, shape: [B, T, V, 1].ns, name: nil), dimension: 1, start: 0, length: T - 2, name: nil) : graph.reshape(r.mass, shape: [1, 1, V, 1].ns, name: nil)
+            let weighted = mul(windowMass, perVertex)
             inertia = graph.division(mul(scalar(1 / (2 * timeStep * timeStep)), sum(weighted, axes: [0, 1, 2, 3])),
                                      scalar(Float(B * (T - 2))), name: nil)
         }
@@ -269,13 +288,29 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         MPSGraphTensorData(device: graphDevice, data: values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
     }
     private func feeds() -> [MPSGraphTensor: MPSGraphTensorData] {
-        let frames = dataset.inputs(for: dataset.sampleWindows(batch: B, window: T))
+        let ids = dataset.sampleWindows(batch: B, window: T)
+        let frames = dataset.inputs(for: ids)
         var f: [MPSGraphTensor: MPSGraphTensorData] = [
             features: tensorData(frames.flatMap { dataset.normalise($0.features) }, [B, T, F]),
             skin: tensorData(frames.flatMap(\.blendedSkin), [N, V, 3, 4]),
             bodyPoints: tensorData(frames.flatMap(\.bodyPoints), [N, V, 3]),
             bodyNormals: tensorData(frames.flatMap(\.bodyNormals), [N, V, 3]),
+            gravityInput: tensorData(frames.flatMap(\.gravity), [N, 1, 3]),
         ]
+        if graded {
+            let tri = project.garment.triangles.count, hinges = rest.hinges.count
+            let shapes = ids.map(\.shape), r = restTensors!
+            func feed(_ tensor: MPSGraphTensor, _ size: Int, _ width: Int = 1, _ values: (Int) -> [Float]) {
+                f[tensor] = tensorData(shapes.flatMap(values), [N, size, width])
+            }
+            feed(r.positions, V, 3) { dataset.variants[$0].garment.vertices.flatMap { [$0.x, $0.y, $0.z] } }
+            feed(r.m00, tri) { dataset.rests[$0].inverseRest.map(\.x) }; feed(r.m10, tri) { dataset.rests[$0].inverseRest.map(\.y) }
+            feed(r.m01, tri) { dataset.rests[$0].inverseRest.map(\.z) }; feed(r.m11, tri) { dataset.rests[$0].inverseRest.map(\.w) }
+            feed(r.area, tri) { dataset.rests[$0].restArea }; feed(r.angle, hinges) { dataset.rests[$0].restAngle }
+            let stiffness = project.material.bendingStiffness
+            feed(r.hingeWeight, hinges) { dataset.rests[$0].hingeWeight.map { $0 * stiffness } }
+            feed(r.mass, V) { dataset.rests[$0].vertexMass }
+        }
         if let pins = pinTargets { f[pins] = tensorData(frames.flatMap(\.pinTargets), [N, P, 3]) }
         return f
     }
@@ -333,7 +368,9 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         var header = NeuralClothModelHeader(name: project.name, garmentVertices: V, basisSize: K, driverJoints: c.driverJoints, featureSize: F,
                                             featureMean: dataset.featureMean, featureScale: dataset.featureScale, staticHidden: c.staticHidden,
                                             dynamicHidden: H, framesPerSecond: 1 / timeStep, hasDynamics: includeDynamics)
-        header.schema = "neural-cloth-model/2"
+        header.schema = NeuralClothModel.schema
+        header.shapeJoints = c.shapeJoints ?? []
+        header.shapeSpaceSHA256 = ClothProvenance.shapes(project)
         header.featureRootJoint = project.skeleton.names[0]
         header.topologyIdentity = ClothProvenance.topology(project.garment)
         header.materialSHA256 = try ClothProvenance.digest(project.material)

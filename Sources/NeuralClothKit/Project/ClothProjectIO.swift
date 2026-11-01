@@ -11,8 +11,13 @@ import simd
 //   pose.<i>.rotations.f32       frames x joints x (x, y, z, w)
 //   pose.<i>.root.f32            frames x (x, y, z)
 //   pose.<i>.translations.f32    optional frames x joints x (x, y, z) local joint translations
+//   shape.<i>.body.f32           schema 2: body vertices x (x, y, z) deltas from the base body
+//   shape.<i>.garment.f32        schema 2: garment vertices x (x, y, z) deltas, the garment refitted to that body
+//   shape.<i>.rest.f32           schema 2: joints x 16 floats
+//   shape.<i>.inverse_bind.f32   schema 2: joints x 16 floats
 public enum ClothProjectFormat {
-    public static let schema = "neural-cloth-project/1"
+    public static let schema = "neural-cloth-project/2"
+    public static let readableSchemas: Set<String> = ["neural-cloth-project/1", schema]
     public static let fileExtension = "nclothproject"
 }
 
@@ -25,7 +30,8 @@ private struct Manifest: Codable {
     var training: TrainingConfiguration
     var sequences: [SequenceEntry]
     var bodyVertices: Int, bodyTriangles: Int, garmentVertices: Int, garmentTriangles: Int, pinned: Int
-    struct SequenceEntry: Codable { var name: String; var framesPerSecond: Float; var frames: Int; var translations: Bool? }
+    var shapes: [String]?
+    struct SequenceEntry: Codable { var name: String; var framesPerSecond: Float; var frames: Int; var translations: Bool?; var gravity: [Float]? }
 }
 
 extension ClothProject {
@@ -36,7 +42,7 @@ extension ClothProject {
         let m: Manifest
         do { m = try JSONDecoder().decode(Manifest.self, from: manifestData) }
         catch { throw ClothProjectError.io("project.json does not decode: \(error)") }
-        guard m.schema == ClothProjectFormat.schema else { throw ClothProjectError.io("unsupported schema \(m.schema)") }
+        guard ClothProjectFormat.readableSchemas.contains(m.schema) else { throw ClothProjectError.io("unsupported schema \(m.schema)") }
         let r = BinaryDirectory(url: url)
         let jointCount = m.joints.count
         let skeleton = Skeleton(names: m.joints, parents: m.parents,
@@ -54,13 +60,23 @@ extension ClothProject {
             sequences.append(PoseSequence(name: s.name, framesPerSecond: s.framesPerSecond, rotations: q,
                                           rootTranslations: try r.float3("pose.\(i).root.f32", count: s.frames),
                                           translations: s.translations == true
-                                              ? try r.float3("pose.\(i).translations.f32", count: s.frames * jointCount) : []))
+                                              ? try r.float3("pose.\(i).translations.f32", count: s.frames * jointCount) : [],
+                                          gravity: try s.gravity.map { g in
+                                              guard g.count == 3 else { throw ClothProjectError.io("sequence \(s.name) gravity must hold 3 numbers") }
+                                              return SIMD3(g[0], g[1], g[2])
+                                          }))
+        }
+        let shapes = try (m.shapes ?? []).enumerated().map { i, name in
+            BodyShape(name: name, bodyDeltas: try r.float3("shape.\(i).body.f32", count: m.bodyVertices),
+                      garmentDeltas: try r.float3("shape.\(i).garment.f32", count: m.garmentVertices),
+                      restLocal: try r.matrices("shape.\(i).rest.f32", count: jointCount),
+                      inverseBind: try r.matrices("shape.\(i).inverse_bind.f32", count: jointCount))
         }
         let project = ClothProject(name: m.name, skeleton: skeleton,
                                    body: try mesh("body", vertices: m.bodyVertices, triangles: m.bodyTriangles),
                                    garment: try mesh("garment", vertices: m.garmentVertices, triangles: m.garmentTriangles),
                                    pinned: m.pinned > 0 ? try r.uint32("garment.pinned.u32", count: m.pinned) : [],
-                                   material: m.material, training: m.training, sequences: sequences)
+                                   material: m.material, training: m.training, sequences: sequences, shapes: shapes)
         try project.validate()
         return project
     }
@@ -71,9 +87,11 @@ extension ClothProject {
         let m = Manifest(schema: ClothProjectFormat.schema, name: name, joints: skeleton.names, parents: skeleton.parents,
                          material: material, training: training,
                          sequences: sequences.map { .init(name: $0.name, framesPerSecond: $0.framesPerSecond, frames: $0.frameCount,
-                                                                  translations: $0.translations.isEmpty ? nil : true) },
+                                                                  translations: $0.translations.isEmpty ? nil : true,
+                                                                  gravity: $0.gravity.map { [$0.x, $0.y, $0.z] }) },
                          bodyVertices: body.vertices.count, bodyTriangles: body.triangles.count,
-                         garmentVertices: garment.vertices.count, garmentTriangles: garment.triangles.count, pinned: pinned.count)
+                         garmentVertices: garment.vertices.count, garmentTriangles: garment.triangles.count, pinned: pinned.count,
+                         shapes: shapes.isEmpty ? nil : shapes.map(\.name))
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(m).write(to: url.appendingPathComponent("project.json"), options: .atomic)
         let w = BinaryDirectory(url: url)
@@ -90,6 +108,12 @@ extension ClothProject {
             try w.write("pose.\(i).rotations.f32", s.rotations.flatMap { [$0.vector.x, $0.vector.y, $0.vector.z, $0.vector.w] })
             try w.write("pose.\(i).root.f32", s.rootTranslations.flatMap { [$0.x, $0.y, $0.z] })
             if !s.translations.isEmpty { try w.write("pose.\(i).translations.f32", s.translations.flatMap { [$0.x, $0.y, $0.z] }) }
+        }
+        for (i, s) in shapes.enumerated() {
+            try w.write("shape.\(i).body.f32", s.bodyDeltas.flatMap { [$0.x, $0.y, $0.z] })
+            try w.write("shape.\(i).garment.f32", s.garmentDeltas.flatMap { [$0.x, $0.y, $0.z] })
+            try w.write("shape.\(i).rest.f32", s.restLocal.flatMap(\.flatColumns))
+            try w.write("shape.\(i).inverse_bind.f32", s.inverseBind.flatMap(\.flatColumns))
         }
     }
 }

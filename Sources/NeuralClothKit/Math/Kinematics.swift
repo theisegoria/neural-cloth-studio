@@ -13,7 +13,7 @@ public enum Kinematics {
             let rest = skeleton.restLocal[j]
             let translation = j == 0 ? sequence.rootTranslations[frame]
                 : sequence.translations.isEmpty ? SIMD3(rest.columns.3.x, rest.columns.3.y, rest.columns.3.z)
-                : sequence.translations[frame * n + j]
+                : sequence.translations[frame * n + j] + (skeleton.translationOffsets.isEmpty ? .zero : skeleton.translationOffsets[j])
             let scale = SIMD3(simd_length(SIMD3(rest.columns.0.x, rest.columns.0.y, rest.columns.0.z)),
                               simd_length(SIMD3(rest.columns.1.x, rest.columns.1.y, rest.columns.1.z)),
                               simd_length(SIMD3(rest.columns.2.x, rest.columns.2.y, rest.columns.2.z)))
@@ -77,6 +77,39 @@ public enum Kinematics {
         f += [v.x, v.y, v.z, a.x, a.y, a.z]
         if let gravity { let g = toRoot * gravity; f += [g.x, g.y, g.z] }
         return f
+    }
+
+    /// Body-shape input: for each joint, the length of its longest child bone and the mean distance from that bone
+    /// segment of the vertices the joint dominates, in metres. Measured from any body on any skeleton, so a generated
+    /// character needs no shared coefficient space. The engine computes the same numbers.
+    public static func shapeFeatures(skeleton: Skeleton, body: SurfaceMesh, joints: [Int]) -> [Float] {
+        var model = [simd_float4x4](repeating: matrix_identity_float4x4, count: skeleton.count)
+        for j in 0..<skeleton.count {
+            let p = Int(skeleton.parents[j])
+            model[j] = p < 0 ? skeleton.restLocal[j] : model[p] * skeleton.restLocal[j]
+        }
+        func position(_ j: Int) -> SIMD3<Float> { SIMD3(model[j].columns.3.x, model[j].columns.3.y, model[j].columns.3.z) }
+        var dominant = [Int32](repeating: -1, count: body.vertices.count)
+        for v in body.vertices.indices {
+            let w = body.skin.weights[v]; var best = 0
+            for k in 1..<4 where w[k] > w[best] { best = k }
+            dominant[v] = Int32(body.skin.joints[v][best])
+        }
+        var result: [Float] = []; result.reserveCapacity(2 * joints.count)
+        for j in joints {
+            let a = position(j); var tip = a, length: Float = 0
+            for c in 0..<skeleton.count where Int(skeleton.parents[c]) == j {
+                let d = simd_distance(a, position(c)); if d > length { length = d; tip = position(c) }
+            }
+            let axis = tip - a, squared = simd_length_squared(axis)
+            var sum: Float = 0, count: Float = 0
+            for v in body.vertices.indices where dominant[v] == Int32(j) {
+                let u = squared > 0 ? max(0, min(1, simd_dot(body.vertices[v] - a, axis) / squared)) : 0
+                sum += simd_distance(body.vertices[v], a + axis * u); count += 1
+            }
+            result += [length, count > 0 ? sum / count : 0]
+        }
+        return result
     }
 
     /// Area-weighted vertex normals.
