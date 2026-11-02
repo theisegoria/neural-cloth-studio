@@ -375,7 +375,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         header.topologyIdentity = ClothProvenance.topology(project.garment)
         header.materialSHA256 = try ClothProvenance.digest(project.material)
         header.trainingSHA256 = try ClothProvenance.training(project)
-        return NeuralClothModel(header: header, staticLayers: staticLayers, gru: gru, dynamicOutput: head, basis: values(basis))
+        let model = NeuralClothModel(header: header, staticLayers: staticLayers, gru: gru, dynamicOutput: head, basis: values(basis))
+        return model.conditioned(peaks: dataset.peakWeights(of: model))
     }
 }
 

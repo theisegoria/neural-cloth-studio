@@ -215,6 +215,20 @@ import Testing
         #expect(decoded.basis == old.basis)
     }
 
+    /// Conditioning moves scale from weights to basis vectors: displacement stays, and weights fall under the limit.
+    @Test func conditioningBoundsWeightsAndKeepsDisplacement() throws {
+        let m = try NeuralClothModel(data: try model(version: 2, featureSize: 15).encoded())
+        let x = (0..<15).map { Float($0) * 0.13 - 0.5 }
+        let peaks = m.step(features: x, state: []).weights.map(abs), limit = peaks.max()! / 8
+        let bounded = m.conditioned(peaks: peaks, limit: limit)
+        let (a, b) = (m.step(features: x, state: []), bounded.step(features: x, state: []))
+        for w in b.weights { #expect(abs(w) <= limit * 1.0001) }
+        for (u, v) in zip(m.displacement(weights: a.weights), bounded.displacement(weights: b.weights)) {
+            #expect(simd_length(u - v) <= 1e-4 * max(simd_length(u), 1e-3))
+        }
+        #expect(m.conditioned(peaks: peaks, limit: peaks.max()! * 2) == m)
+    }
+
     @Test func modelV1CannotMigrate() throws {
         var m = model(version: 2, featureSize: 15); m.header.schema = "neural-cloth-model/1"
         #expect(throws: ClothProjectError.self) { try m.migrated() }

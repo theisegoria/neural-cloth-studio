@@ -110,6 +110,34 @@ public struct NeuralClothModel: Sendable, Equatable {
     }
 }
 
+// MARK: - Weight range
+extension NeuralClothModel {
+    /// Largest blend weight a shipped model should reach on its corpus. The engine clamps at 8, so this leaves a margin
+    /// for poses outside the corpus.
+    public static let weightLimit: Float = 4
+
+    /// Training leaves the scale between a weight and its basis vector free, but the engine's batched dispatch clamps
+    /// weights. This moves scale from every output that peaks above `limit` into its basis vector, so displacement is
+    /// unchanged and no weight on the corpus reaches the clamp.
+    public func conditioned(peaks: [Float], limit: Float = NeuralClothModel.weightLimit) -> NeuralClothModel {
+        precondition(peaks.count == header.basisSize && limit > 0)
+        let scale = peaks.map { $0 > limit ? $0 / limit : 1 }, vector = 3 * header.garmentVertices
+        func shrunk(_ layer: DenseLayer) -> DenseLayer {
+            var out = layer
+            for o in 0..<layer.outputs {
+                for i in 0..<layer.inputs { out.weights[o * layer.inputs + i] /= scale[o] }
+                out.bias[o] /= scale[o]
+            }
+            return out
+        }
+        var out = self
+        out.staticLayers[out.staticLayers.count - 1] = shrunk(out.staticLayers[out.staticLayers.count - 1])
+        out.dynamicOutput = out.dynamicOutput.map(shrunk)
+        for k in 0..<header.basisSize { for i in 0..<vector { out.basis[k * vector + i] *= scale[k] } }
+        return out
+    }
+}
+
 // MARK: - Migration
 extension NeuralClothModel {
     /// Lifts a v2 model to v3. The new shape inputs get zero weights in every input layer, so the migrated model gives

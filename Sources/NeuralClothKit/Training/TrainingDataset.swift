@@ -69,6 +69,23 @@ public final class TrainingDataset: @unchecked Sendable {
 
     public func normalise(_ x: [Float]) -> [Float] { (0..<featureSize).map { (x[$0] - featureMean[$0]) * featureScale[$0] } }
 
+    /// Peak |weight| per basis vector over sequences spread through the corpus, each on one body, run as the engine runs them.
+    public func peakWeights(of model: NeuralClothModel, sequences: Int = 32, frames: Int = 240) -> [Float] {
+        var peaks = [Float](repeating: 0, count: model.header.basisSize)
+        let every = max(1, project.sequences.count / sequences)
+        for (order, s) in stride(from: 0, to: project.sequences.count, by: every).enumerated() {
+            let sequence = project.sequences[s], shape = shapeInputs[order % shapeInputs.count]
+            var state: [Float] = []
+            for f in 0..<min(sequence.frameCount, frames) {
+                let x = Kinematics.features(skeleton: project.skeleton, sequence: sequence, frame: f, drivers: drivers, gravity: sequence.gravity ?? project.material.gravity) + shape
+                let result = model.step(features: x, state: state)
+                state = result.state
+                for (k, w) in result.weights.enumerated() { peaks[k] = max(peaks[k], abs(w)) }
+            }
+        }
+        return peaks
+    }
+
     /// A batch of windows: `batch` windows of `window` consecutive frames each (row-major frames).
     public func sampleWindows(batch: Int, window: Int) -> [FrameID] {
         let eligible = project.sequences.enumerated().filter { $0.element.frameCount >= window }
