@@ -45,6 +45,10 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     struct RestTensors { var positions, m00, m10, m01, m11, area, angle, hingeWeight, mass: MPSGraphTensor }
     private(set) var restTensors: RestTensors!
     let graded: Bool
+    /// Batches are drawn one step ahead, so the CPU prepares step s+1's inputs while the GPU runs step s.
+    private lazy var batches = TrainingBatchPrefetch(dataset: dataset, batch: B, window: T)
+    /// Graded rest tensors per body shape, flattened once rather than on every step.
+    private var gradedRest: [(tensor: MPSGraphTensor, size: Int, width: Int, values: [[Float]])] = []
     // Parameters.
     struct Parameter { let name: String; let value: MPSGraphTensor; let shape: [Int] }
     private(set) var staticParameters: [Parameter] = [], dynamicParameters: [Parameter] = []
@@ -73,6 +77,19 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         gravityInput = graph.placeholder(shape: [N, 1, 3].ns, dataType: .float32, name: "gravity")
         graded = dataset.variants.count > 1
         build()
+        if graded {
+            let r = restTensors!, tri = project.garment.triangles.count, hinges = rest.hinges.count, stiffness = project.material.bendingStiffness
+            let data = dataset
+            func rows(_ tensor: MPSGraphTensor, _ size: Int, _ width: Int = 1, _ values: (Int) -> [Float]) {
+                gradedRest.append((tensor, size, width, data.variants.indices.map(values)))
+            }
+            rows(r.positions, V, 3) { data.variants[$0].garment.vertices.flatMap { [$0.x, $0.y, $0.z] } }
+            rows(r.m00, tri) { data.rests[$0].inverseRest.map(\.x) }; rows(r.m10, tri) { data.rests[$0].inverseRest.map(\.y) }
+            rows(r.m01, tri) { data.rests[$0].inverseRest.map(\.z) }; rows(r.m11, tri) { data.rests[$0].inverseRest.map(\.w) }
+            rows(r.area, tri) { data.rests[$0].restArea }; rows(r.angle, hinges) { data.rests[$0].restAngle }
+            rows(r.hingeWeight, hinges) { data.rests[$0].hingeWeight.map { $0 * stiffness } }
+            rows(r.mass, V) { data.rests[$0].vertexMass }
+        }
     }
 
     // MARK: Graph construction
@@ -288,8 +305,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         MPSGraphTensorData(device: graphDevice, data: values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
     }
     private func feeds() -> [MPSGraphTensor: MPSGraphTensorData] {
-        let ids = dataset.sampleWindows(batch: B, window: T)
-        let frames = dataset.inputs(for: ids)
+        let batch = batches.next()
+        let ids = batch.ids, frames = batch.frames
         var f: [MPSGraphTensor: MPSGraphTensorData] = [
             features: tensorData(frames.flatMap { dataset.normalise($0.features) }, [B, T, F]),
             skin: tensorData(frames.flatMap(\.blendedSkin), [N, V, 3, 4]),
@@ -297,20 +314,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             bodyNormals: tensorData(frames.flatMap(\.bodyNormals), [N, V, 3]),
             gravityInput: tensorData(frames.flatMap(\.gravity), [N, 1, 3]),
         ]
-        if graded {
-            let tri = project.garment.triangles.count, hinges = rest.hinges.count
-            let shapes = ids.map(\.shape), r = restTensors!
-            func feed(_ tensor: MPSGraphTensor, _ size: Int, _ width: Int = 1, _ values: (Int) -> [Float]) {
-                f[tensor] = tensorData(shapes.flatMap(values), [N, size, width])
-            }
-            feed(r.positions, V, 3) { dataset.variants[$0].garment.vertices.flatMap { [$0.x, $0.y, $0.z] } }
-            feed(r.m00, tri) { dataset.rests[$0].inverseRest.map(\.x) }; feed(r.m10, tri) { dataset.rests[$0].inverseRest.map(\.y) }
-            feed(r.m01, tri) { dataset.rests[$0].inverseRest.map(\.z) }; feed(r.m11, tri) { dataset.rests[$0].inverseRest.map(\.w) }
-            feed(r.area, tri) { dataset.rests[$0].restArea }; feed(r.angle, hinges) { dataset.rests[$0].restAngle }
-            let stiffness = project.material.bendingStiffness
-            feed(r.hingeWeight, hinges) { dataset.rests[$0].hingeWeight.map { $0 * stiffness } }
-            feed(r.mass, V) { dataset.rests[$0].vertexMass }
-        }
+        let shapes = ids.map(\.shape)
+        for g in gradedRest { f[g.tensor] = tensorData(shapes.flatMap { g.values[$0] }, [N, g.size, g.width]) }
         if let pins = pinTargets { f[pins] = tensorData(frames.flatMap(\.pinTargets), [N, P, 3]) }
         return f
     }

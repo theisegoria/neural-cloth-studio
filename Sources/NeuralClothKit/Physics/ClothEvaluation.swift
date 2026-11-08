@@ -25,6 +25,7 @@ public struct ClothEvaluation: Sendable, Equatable {
         // A model with shape inputs is measured on every body it was trained for. Older models see the base body only.
         for variant in model.header.shapeSize > 0 ? project.variants : [project] {
             let rest = ClothRest(project: variant)
+            let topology = TriangleContactTopology(rest: variant.body.vertices, triangles: variant.body.triangles)
             let shape = model.header.shapeSize > 0 ? Kinematics.shapeFeatures(skeleton: variant.skeleton, body: variant.body, joints: try (model.header.shapeJoints ?? []).map { name in
                 guard let j = variant.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("shape joint \(name) is missing") }
                 return j
@@ -36,7 +37,7 @@ public struct ClothEvaluation: Sendable, Equatable {
                     let matrices = Kinematics.skinningMatrices(skeleton: variant.skeleton, model: Kinematics.modelTransforms(skeleton: variant.skeleton, sequence: seq, frame: f))
                     let base = Kinematics.skin(variant.garment.vertices, skin: variant.garment.skin, matrices: matrices)
                     let body = Kinematics.skin(variant.body.vertices, skin: variant.body.skin, matrices: matrices)
-                    let surface = TriangleContactSearch(positions: body, triangles: variant.body.triangles)
+                    let surface = TriangleContactSearch(topology: topology, positions: body)
                     let gravity = seq.gravity ?? variant.material.gravity
                     let input = Kinematics.features(skeleton: variant.skeleton, sequence: seq, frame: f, drivers: drivers, gravity: model.header.hasProvenance ? gravity : nil) + shape
                     let (w, next) = model.step(features: input, state: state)
@@ -45,7 +46,7 @@ public struct ClothEvaluation: Sendable, Equatable {
                     let posed = Kinematics.skin(displaced, skin: variant.garment.skin, matrices: matrices)
                     let contacts = base.map { surface.nearest($0)! }
                     let points = contacts.map(\.point), pointNormals = contacts.map(\.normal)
-                    let neuralContacts = posed.map { surface.nearest($0)! }
+                    let neuralContacts = zip(posed, contacts).map { surface.nearest($0, hint: $1.triangle)! }
                     var measured = variant; measured.material.gravity = gravity
                     skinned.accumulate(ClothEnergy.evaluate(project: measured, rest: rest, positions: base, bodyPoints: points, bodyNormals: pointNormals))
                     neural.accumulate(ClothEnergy.evaluate(project: measured, rest: rest, positions: posed, bodyPoints: neuralContacts.map(\.point), bodyNormals: neuralContacts.map(\.normal)))

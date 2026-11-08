@@ -23,6 +23,10 @@ public final class TrainingDataset: @unchecked Sendable {
     public let variants: [ClothProject]
     public let rests: [ClothRest]
     public let shapeInputs: [[Float]]
+    /// Per variant: the body's contact topology (refit per frame, not rebuilt) and each garment vertex's nearest body
+    /// triangle at rest, which seeds that vertex's posed query.
+    let contactTopologies: [TriangleContactTopology]
+    let contactHints: [[Int32]]
     public private(set) var featureMean: [Float] = []
     public private(set) var featureScale: [Float] = []
     private var cache: [FrameID: FrameInputs] = [:]
@@ -38,6 +42,12 @@ public final class TrainingDataset: @unchecked Sendable {
         variants = project.variants
         rests = variants.map { ClothRest(project: $0) }
         shapeInputs = variants.map { $0.shapeFeatures() }
+        let topologies = variants.map { TriangleContactTopology(rest: $0.body.vertices, triangles: $0.body.triangles) }
+        contactTopologies = topologies
+        contactHints = zip(variants, topologies).map { p, topology in
+            let rest = TriangleContactSearch(topology: topology, positions: p.body.vertices)
+            return p.garment.vertices.map { Int32(rest.nearest($0)?.triangle ?? -1) }
+        }
         let perFrame = project.garment.vertices.count * 18 * 4 + featureSize * 4
         cacheLimit = max(64, cacheBytes / max(perFrame, 1))
         random = SplitMix64(seed: project.training.seed)
@@ -127,10 +137,11 @@ public final class TrainingDataset: @unchecked Sendable {
         Kinematics.blendedSkin(skin: p.garment.skin, matrices: matrices, into: &blended, offset: 0)
         let garmentBase = Kinematics.skin(p.garment.vertices, skin: p.garment.skin, matrices: matrices)
         let body = Kinematics.skin(p.body.vertices, skin: p.body.skin, matrices: matrices)
-        let surface = TriangleContactSearch(positions: body, triangles: p.body.triangles)
+        let surface = TriangleContactSearch(topology: contactTopologies[id.shape], positions: body)
+        let hints = contactHints[id.shape]
         var points = [Float](repeating: 0, count: 3 * garmentBase.count), normals = points
         for (v, x) in garmentBase.enumerated() {
-            let hit = surface.nearest(x)!
+            let hit = surface.nearest(x, hint: Int(hints[v]))!
             points[3 * v] = hit.point.x; points[3 * v + 1] = hit.point.y; points[3 * v + 2] = hit.point.z
             normals[3 * v] = hit.normal.x; normals[3 * v + 1] = hit.normal.y; normals[3 * v + 2] = hit.normal.z
         }
@@ -140,6 +151,38 @@ public final class TrainingDataset: @unchecked Sendable {
                            gravity: [gravity.x, gravity.y, gravity.z],
                            blendedSkin: blended, bodyPoints: points, bodyNormals: normals, pinTargets: pins)
     }
+}
+
+/// Draws training batches one ahead: while the caller runs step s on the GPU, batch s+1's inputs are computed on the
+/// CPU. Windows are drawn on the caller's thread in order, so the sample sequence is exactly the synchronous one.
+public final class TrainingBatchPrefetch: @unchecked Sendable {
+    public struct Batch: Sendable { public let ids: [TrainingDataset.FrameID]; public let frames: [FrameInputs] }
+    private final class Pending: @unchecked Sendable {
+        let ids: [TrainingDataset.FrameID]; let group = DispatchGroup(); var frames: [FrameInputs] = []
+        init(ids: [TrainingDataset.FrameID]) { self.ids = ids }
+    }
+    public let dataset: TrainingDataset
+    let batch: Int, window: Int
+    private var pending: Pending?
+    private let queue = DispatchQueue(label: "neural-cloth.batch-prefetch", qos: .userInitiated)
+
+    public init(dataset: TrainingDataset, batch: Int, window: Int) { self.dataset = dataset; self.batch = batch; self.window = window }
+
+    private func start() -> Pending {
+        let job = Pending(ids: dataset.sampleWindows(batch: batch, window: window)), dataset = dataset
+        queue.async(group: job.group) { job.frames = dataset.inputs(for: job.ids) }
+        return job
+    }
+
+    /// This step's batch; the next one starts computing before this returns.
+    public func next() -> Batch {
+        let current = pending ?? start()
+        current.group.wait()
+        pending = start()
+        return Batch(ids: current.ids, frames: current.frames)
+    }
+
+    deinit { pending?.group.wait() }
 }
 
 /// Fixed-size buffer written concurrently at disjoint indices (each iteration owns one slot).
