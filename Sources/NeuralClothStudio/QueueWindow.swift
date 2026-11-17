@@ -79,6 +79,9 @@ struct QueueWindow: View {
         if job.state == .finished {
             Button("Open Result as Project") { studio.openResult(job.id) }
         }
+        if job.canResume {
+            Button("Resume Training") { studio.resume(job.id) }
+        }
         if job.state == .waiting {
             Button("Move Up") { studio.moveJob(job.id, by: -1) }
             Button("Move Down") { studio.moveJob(job.id, by: 1) }
@@ -116,9 +119,16 @@ private struct JobRow: View {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(verbatim: status).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 if job.state == .finished {
-                    Button("Open") { studio.openResult(job.id) }
-                        .buttonStyle(.glass).controlSize(.small)
-                        .help("Open the result as a new project")
+                    HStack(spacing: 6) {
+                        if job.canResume {
+                            Button("Resume") { studio.resume(job.id) }
+                                .buttonStyle(.glass).controlSize(.small)
+                                .help("Continue training from the last checkpoint")
+                        }
+                        Button("Open") { studio.openResult(job.id) }
+                            .buttonStyle(.glass).controlSize(.small)
+                            .help("Open the result as a new project")
+                    }
                 }
                 if job.state == .running {
                     Button("Stop") { studio.stopTraining() }

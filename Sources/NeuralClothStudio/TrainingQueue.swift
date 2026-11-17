@@ -59,6 +59,14 @@ struct TrainingJob: Identifiable, Sendable {
     var awaitingEvaluation: Bool { state == .finished && model != nil && evaluation == nil && !evaluationFailed }
     /// Stopped with Cancel (discard) rather than Stop (keep the model so far).
     var discardOnStop = false
+    /// The checkpoint this run writes every few hundred steps and at the end; a stopped run resumes from it.
+    var checkpoint: URL
+    /// The checkpoint this run continues from, when it resumes an earlier one.
+    var resumeFrom: URL?
+    /// Stopped before its last step, with a checkpoint to continue from.
+    var canResume: Bool {
+        state == .finished && stepsDone < totalSteps && FileManager.default.fileExists(atPath: checkpoint.path)
+    }
 
     var project: ClothProject { var p = baseProject; overrides.apply(to: &p); return p }
     var totalSteps: Int { let t = project.training; return t.staticSteps + t.dynamicSteps }
@@ -100,8 +108,36 @@ extension StudioModel {
     func enqueue(_ documentID: StudioDocument.ID, overrides: TrainingOverrides, appliesToDocument: Bool = false) {
         guard let doc = documents.first(where: { $0.id == documentID }) else { return }
         jobs.append(TrainingJob(documentID: doc.id, name: doc.project.name, baseProject: doc.project, overrides: overrides,
-                                appliesToDocument: appliesToDocument))
+                                appliesToDocument: appliesToDocument, checkpoint: Self.newCheckpointURL()))
         runNextJob()
+    }
+
+    /// Continues a stopped job from its checkpoint as a new queue entry (same project, overrides and target).
+    func resume(_ id: TrainingJob.ID) {
+        guard let job = jobs.first(where: { $0.id == id }), job.canResume else { return }
+        var next = TrainingJob(documentID: job.documentID, name: job.name, baseProject: job.baseProject, overrides: job.overrides,
+                               appliesToDocument: job.appliesToDocument, checkpoint: Self.newCheckpointURL())
+        next.resumeFrom = job.checkpoint
+        jobs.append(next)
+        runNextJob()
+    }
+
+    /// Checkpoints live in Application Support; finished queues can leave them behind, so old ones are pruned at launch.
+    static var checkpointDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "Neural Cloth Studio/Checkpoints", directoryHint: .isDirectory)
+    }
+    private static func newCheckpointURL() -> URL {
+        try? FileManager.default.createDirectory(at: checkpointDirectory, withIntermediateDirectories: true)
+        return checkpointDirectory.appending(path: "\(UUID().uuidString).nclothcheckpoint")
+    }
+    /// Removes checkpoints older than a week.
+    static func pruneCheckpoints() {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: checkpointDirectory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        let cutoff = Date.now.addingTimeInterval(-7 * 86_400)
+        for f in files where ((try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .now) < cutoff {
+            try? fm.removeItem(at: f)
+        }
     }
 
     /// Stop: ends the running job and keeps the model trained so far.
@@ -148,7 +184,7 @@ extension StudioModel {
 
     func runNextJob() {
         guard !isTraining, let i = jobs.firstIndex(where: { $0.state == .waiting }) else { return }
-        let job = jobs[i], project = job.project, id = job.id
+        let job = jobs[i], project = job.project, id = job.id, checkpoint = job.checkpoint, resumeFrom = job.resumeFrom
         jobs[i].state = .running; jobs[i].started = .now
         runningJob = id; isTraining = true; trainingDocument = job.documentID
         history = []; progress = nil; errorMessage = nil; trainingStarted = .now
@@ -158,7 +194,7 @@ extension StudioModel {
                 let trainer = try NeuralClothTrainer(project: project)
                 let model = try trainer.train(reportInterval: 25, progress: { p in
                     Task { @MainActor in self.record(p, job: id, project: project) }
-                }, shouldContinue: { !stop.isStopped })
+                }, shouldContinue: { !stop.isStopped }, checkpointURL: checkpoint, checkpointInterval: 500, resumeFrom: resumeFrom)
                 await MainActor.run { self.finishJob(id, model: model, error: nil) }
             } catch {
                 await MainActor.run { self.finishJob(id, model: nil, error: error) }
@@ -175,6 +211,9 @@ extension StudioModel {
         for (term, value) in [(String(localized: "Total"), p.loss), (String(localized: "Membrane"), p.membrane), (String(localized: "Bending"), p.bending),
                               (String(localized: "Collision"), p.collision), (String(localized: "Inertia"), p.inertia)] {
             history.append(LossSample(step: offset + p.step, phase: p.phase, term: term, value: Double(value)))
+        }
+        if let v = p.validation {
+            history.append(LossSample(step: offset + p.step, phase: p.phase, term: String(localized: "Validation"), value: Double(v)))
         }
     }
 

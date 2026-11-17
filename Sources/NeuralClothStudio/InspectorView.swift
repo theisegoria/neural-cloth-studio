@@ -190,11 +190,25 @@ struct InspectorView: View {
                 GravityRow(index: i, sequence: s, projectGravity: g) { action, coalesce, gravity in
                     edit(action, coalesce: coalesce) { $0.sequences[i].gravity = gravity }
                 }
+                if doc.project.sequences.count > 1 {
+                    let held = doc.project.training.validationSequences?.contains(s.name) ?? false
+                    Toggle("Hold out for validation", isOn: Binding(get: { held }, set: { on in
+                        edit(String(localized: "Validation Motion"), coalesce: nil) { p in
+                            var names = Set(p.training.validationSequences ?? [])
+                            if on { names.insert(s.name) } else { names.remove(s.name) }
+                            // Keep at least one motion for training.
+                            guard names.count < p.sequences.count else { return }
+                            p.training.validationSequences = names.isEmpty ? nil : p.sequences.map(\.name).filter(names.contains)
+                        }
+                    }))
+                    .toggleStyle(.checkbox)
+                    .help("Leave this motion out of training and report its energy as a validation curve")
+                }
             }
         } header: {
             Text("Motion")
         } footer: {
-            Text("Each motion falls under the project's gravity unless it has its own. A training corpus can repeat a motion under different gravity.")
+            Text("Each motion falls under the project's gravity unless it has its own. A training corpus can repeat a motion under different gravity. Held-out motions are not trained on; their energy is shown as the Validation curve.")
         }
     }
 

@@ -144,6 +144,7 @@ final class StudioModel {
     }
 
     init() {
+        Self.pruneCheckpoints()
         recents = (UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? [])
             .map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }

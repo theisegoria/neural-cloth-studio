@@ -279,7 +279,8 @@ struct TrainingProgressView: View {
             }
             .chartYScale(type: .symmetricLog)
             .chartForegroundStyleScale([String(localized: "Total"): Color.primary, String(localized: "Membrane"): .teal, String(localized: "Bending"): .purple,
-                                        String(localized: "Collision"): .red, String(localized: "Inertia"): .orange])
+                                        String(localized: "Collision"): .red, String(localized: "Inertia"): .orange,
+                                        String(localized: "Validation"): .green])
             .chartLegend(position: .bottom, spacing: 8)
             .chartXAxisLabel(String(localized: "Step")).chartYAxisLabel(String(localized: "Energy per frame (J)"))
             .frame(height: 170)
