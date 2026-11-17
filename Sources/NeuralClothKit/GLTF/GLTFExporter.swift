@@ -106,12 +106,9 @@ public enum GLTFExporter {
                 }
             }
             if let model {
-                var state: [Float] = [], weights: [Float] = []
-                weights.reserveCapacity(frames * k)
-                for f in 0..<frames {
-                    let (w, next) = model.step(features: Kinematics.features(skeleton: skeleton, sequence: seq, frame: f, drivers: drivers, gravity: model.header.schema == "neural-cloth-model/2" ? project.material.gravity : nil), state: state)
-                    state = next; weights += w
-                }
+                // Features as the model was trained: a v3 model takes gravity (and shape inputs) too, which the inline
+                // bake here used to omit, tripping DenseLayer's input-size precondition.
+                let weights = try NeuralClothBake.weights(project: project, model: model, sequence: seq).flatMap { $0 }
                 channel(node: garmentNode, path: "weights", values: weights, type: "SCALAR", count: frames * k)
             }
             b.json.animations!.append(.init(name: seq.name, channels: channels, samplers: samplers))
