@@ -1,0 +1,3456 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ (neural).glb": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（ニューラル）.glb"
+          }
+        }
+      }
+    },
+    "%@ + %@ steps": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ + %@ ステップ"
+          }
+        }
+      }
+    },
+    "%@ changed while it trained, so the new model stays in the training queue.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習中に %@ が変更されたため、新しいモデルはトレーニングキューに保持されます。"
+          }
+        }
+      }
+    },
+    "%@ frames": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ フレーム"
+          }
+        }
+      }
+    },
+    "%@ frames come closer than the required clearance.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ フレームで必要なクリアランスを下回っています。"
+          }
+        }
+      }
+    },
+    "%@ has no animations. Export at least one action with the armature.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ にアニメーションがありません。アーマチュアと一緒にアクションを1つ以上書き出してください。"
+          }
+        }
+      }
+    },
+    "%@ has no skinned mesh to use as the body. Export the character with its armature.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ にボディとして使えるスキンメッシュがありません。キャラクターをアーマチュアと一緒に書き出してください。"
+          }
+        }
+      }
+    },
+    "%@ kg": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kg"
+          }
+        }
+      }
+    },
+    "%@ m/s² in y": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "y 方向 %@ m/s²"
+          }
+        }
+      }
+    },
+    "%@ mm": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mm"
+          }
+        }
+      }
+    },
+    "%@ needs a second mesh for the garment.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ には衣服用の2つ目のメッシュが必要です。"
+          }
+        }
+      }
+    },
+    "%@ of %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ 中 %1$@"
+          }
+        }
+      }
+    },
+    "%@ of %@ frames": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ フレーム中 %1$@"
+          }
+        }
+      }
+    },
+    "%@ qualification.json": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 入力検証.json"
+          }
+        }
+      }
+    },
+    "%@ samples below": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリアランス未満 %@ 件"
+          }
+        }
+      }
+    },
+    "%@ steps · about %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ステップ · 約 %@"
+          }
+        }
+      }
+    },
+    "%@ steps · no simulation data needed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ステップ · シミュレーションデータ不要"
+          }
+        }
+      }
+    },
+    "%@ steps · waiting": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ステップ · 待機中"
+          }
+        }
+      }
+    },
+    "%@ steps/s": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ステップ/秒"
+          }
+        }
+      }
+    },
+    "%@ steps/s · %@ left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ステップ/秒 · 残り %@"
+          }
+        }
+      }
+    },
+    "%@ vertices": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 頂点"
+          }
+        }
+      }
+    },
+    "%@ vertices · %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 頂点 · %@"
+          }
+        }
+      }
+    },
+    "%@ vertices · %lld joints": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 頂点 · %lld ジョイント"
+          }
+        }
+      }
+    },
+    "%@ · %@ left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 残り %@"
+          }
+        }
+      }
+    },
+    "%@ · frame %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · フレーム %lld"
+          }
+        }
+      }
+    },
+    "%@ — %@ vertices": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — %@ 頂点"
+          }
+        }
+      }
+    },
+    "%@ — Edited": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — 編集済み"
+          }
+        }
+      }
+    },
+    "%lld / %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld"
+          }
+        }
+      }
+    },
+    "%lld fps": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld fps"
+          }
+        }
+      }
+    },
+    "%lld frames · %@ fps": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld フレーム · %@ fps"
+          }
+        }
+      }
+    },
+    "%lld meshes · %lld animations": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メッシュ %lld 個 · アニメーション %lld 個"
+          }
+        }
+      }
+    },
+    "%lld more": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか %lld 件"
+          }
+        }
+      }
+    },
+    "%lld of %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld 中 %1$lld"
+          }
+        }
+      }
+    },
+    "%lld of %lld joints": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$lld ジョイント中 %1$lld"
+          }
+        }
+      }
+    },
+    "%lld units": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ユニット"
+          }
+        }
+      }
+    },
+    ".glb or .gltf with a skinned body, a garment and animation · .nclothproject": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキン付きボディ、衣服、アニメーションを含む .glb / .gltf · .nclothproject"
+          }
+        }
+      }
+    },
+    "A geometric check of the inputs before training, sampled at seven points per garment triangle: not continuous collision, and not a test of the trained model.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習前の入力の幾何チェックです（衣服の三角形ごとに7点をサンプリング）。連続衝突判定でも、学習済みモデルのテストでもありません。"
+          }
+        }
+      }
+    },
+    "A mannequin in a T-shirt with two motions, imported from glTF.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tシャツを着たマネキンと2つのモーション。glTF から読み込み。"
+          }
+        }
+      }
+    },
+    "A skinned body, a garment and animation from Blender, Maya or any glTF exporter.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blender、Maya などの glTF 書き出しから、スキン付きボディ、衣服、アニメーションを読み込みます。"
+          }
+        }
+      }
+    },
+    "A two-bone arm in a loose sleeve. Pre-trained, so you can compare at once.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ゆったりした袖を着た2ボーンの腕。学習済みなので、すぐに比較できます。"
+          }
+        }
+      }
+    },
+    "About Neural Cloth Studio": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Cloth Studio について"
+          }
+        }
+      }
+    },
+    "Add Driver Joint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドライバージョイントを追加"
+          }
+        }
+      }
+    },
+    "Add Job": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジョブを追加"
+          }
+        }
+      }
+    },
+    "Add Job…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジョブを追加…"
+          }
+        }
+      }
+    },
+    "Add Training Job": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングジョブを追加"
+          }
+        }
+      }
+    },
+    "Add a job to train an open project, with a different fabric, basis size or schedule if you like. Jobs run one after another.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開いているプロジェクトを学習するジョブを追加します。生地、基底サイズ、スケジュールを変えることもできます。ジョブは順番に実行されます。"
+          }
+        }
+      }
+    },
+    "Add a training job (⌥⌘N)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングジョブを追加（⌥⌘N）"
+          }
+        }
+      }
+    },
+    "Add to Queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キューに追加"
+          }
+        }
+      }
+    },
+    "Add to Training Queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングキューに追加"
+          }
+        }
+      }
+    },
+    "Animations": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アニメーション"
+          }
+        }
+      }
+    },
+    "Areal density": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面密度"
+          }
+        }
+      }
+    },
+    "Base body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベースボディ"
+          }
+        }
+      }
+    },
+    "Based on Neural Cloth Simulation (Bertiche, Madadi & Escalera, SIGGRAPH Asia 2022) and SNUG (Santesteban, Otaduy & Casas, CVPR 2022).\n\n": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Cloth Simulation（Bertiche, Madadi & Escalera, SIGGRAPH Asia 2022）と SNUG（Santesteban, Otaduy & Casas, CVPR 2022）に基づいています。\n\n"
+          }
+        }
+      }
+    },
+    "Batch": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バッチ"
+          }
+        }
+      }
+    },
+    "Bending": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲げ"
+          }
+        }
+      }
+    },
+    "Bending stiffness": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲げ剛性"
+          }
+        }
+      }
+    },
+    "Blend shapes (K)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブレンドシェイプ（K）"
+          }
+        }
+      }
+    },
+    "Bodies": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディ"
+          }
+        }
+      }
+    },
+    "Body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディ"
+          }
+        }
+      }
+    },
+    "Body Contact": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディ接触"
+          }
+        }
+      }
+    },
+    "Body collision": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディ衝突"
+          }
+        }
+      }
+    },
+    "Body shapes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体型"
+          }
+        }
+      }
+    },
+    "Bring Your Own Garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自分の衣服を使う"
+          }
+        }
+      }
+    },
+    "Building project…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを作成中…"
+          }
+        }
+      }
+    },
+    "Built-in demo": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内蔵デモ"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        }
+      }
+    },
+    "Cancel Job": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジョブをキャンセル"
+          }
+        }
+      }
+    },
+    "Cancel this job and discard its result (⌘⌫)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このジョブをキャンセルし、結果を破棄（⌘⌫）"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル済み"
+          }
+        }
+      }
+    },
+    "Change": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変化"
+          }
+        }
+      }
+    },
+    "Change Areal Density": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面密度の変更"
+          }
+        }
+      }
+    },
+    "Change Bending Stiffness": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲げ剛性の変更"
+          }
+        }
+      }
+    },
+    "Change Collision Margin": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突マージンの変更"
+          }
+        }
+      }
+    },
+    "Change Dynamics GRU": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダイナミクス GRU の変更"
+          }
+        }
+      }
+    },
+    "Change Fabric": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生地の変更"
+          }
+        }
+      }
+    },
+    "Change Learning Rate": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習率の変更"
+          }
+        }
+      }
+    },
+    "Change Motion Gravity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーションの重力の変更"
+          }
+        }
+      }
+    },
+    "Change Pose MLP": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズ MLP の変更"
+          }
+        }
+      }
+    },
+    "Change Stretch Stiffness": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伸び剛性の変更"
+          }
+        }
+      }
+    },
+    "Change Training Settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習設定の変更"
+          }
+        }
+      }
+    },
+    "Changing the fabric or the network clears the trained model.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生地やネットワークを変更すると、学習済みモデルは消去されます。"
+          }
+        }
+      }
+    },
+    "Check that the skinned garment clears the body in every frame of every motion and body shape": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのモーションと体型の全フレームで、スキニングした衣服がボディから離れているか確認します"
+          }
+        }
+      }
+    },
+    "Check the garment clears the body in every frame (⌥⌘K)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全フレームで衣服がボディから離れているか確認（⌥⌘K）"
+          }
+        }
+      }
+    },
+    "Choose a .nclothproject, a .glb or .gltf scene, or a .nclothmodel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".nclothproject、.glb / .gltf シーン、または .nclothmodel を選択してください"
+          }
+        }
+      }
+    },
+    "Choose a glTF scene with a skinned body, a garment and animation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキン付きボディ、衣服、アニメーションを含む glTF シーンを選択してください"
+          }
+        }
+      }
+    },
+    "Choose the motion (⌘[ and ⌘] step through them)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーションを選択（⌘[ と ⌘] で切り替え）"
+          }
+        }
+      }
+    },
+    "Clear Finished": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了分を消去"
+          }
+        }
+      }
+    },
+    "Clear Menu": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メニューを消去"
+          }
+        }
+      }
+    },
+    "Clearance of the skinned garment over every motion and body shape": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのモーションと体型での、スキニングした衣服のクリアランス"
+          }
+        }
+      }
+    },
+    "Click a frame to show it in the viewport.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームをクリックするとビューポートに表示します。"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
+    "Close Project": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを閉じる"
+          }
+        }
+      }
+    },
+    "Closest approach": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最接近距離"
+          }
+        }
+      }
+    },
+    "Closest frames": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最も近いフレーム"
+          }
+        }
+      }
+    },
+    "Collapse": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "折りたたむ"
+          }
+        }
+      }
+    },
+    "Collapse training panel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングパネルを折りたたむ"
+          }
+        }
+      }
+    },
+    "Collision": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突"
+          }
+        }
+      }
+    },
+    "Collision margin": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衝突マージン"
+          }
+        }
+      }
+    },
+    "Colour the garment by stretch or by contact with the body (⌥⌘1 to ⌥⌘3)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伸びやボディとの接触で衣服を色分け（⌥⌘1〜⌥⌘3）"
+          }
+        }
+      }
+    },
+    "Compare plain skinning with neural cloth (⌘1, ⌘2)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常のスキニングとニューラルクロスを比較（⌘1、⌘2）"
+          }
+        }
+      }
+    },
+    "Comparison": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較"
+          }
+        }
+      }
+    },
+    "Cotton": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コットン"
+          }
+        }
+      }
+    },
+    "Couldn't measure": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測定できません"
+          }
+        }
+      }
+    },
+    "Custom": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カスタム"
+          }
+        }
+      }
+    },
+    "Demo Sleeve": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デモ用の袖"
+          }
+        }
+      }
+    },
+    "Denim": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デニム"
+          }
+        }
+      }
+    },
+    "Dismiss": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
+    "Done in %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ で完了"
+          }
+        }
+      }
+    },
+    "Driver joints": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドライバージョイント"
+          }
+        }
+      }
+    },
+    "Drop a glTF scene or a project here": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glTF シーンまたはプロジェクトをここにドロップ"
+          }
+        }
+      }
+    },
+    "Dynamics": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダイナミクス"
+          }
+        }
+      }
+    },
+    "Dynamics GRU": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダイナミクス GRU"
+          }
+        }
+      }
+    },
+    "Dynamics steps": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダイナミクスのステップ数"
+          }
+        }
+      }
+    },
+    "Dynamics steps: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダイナミクスのステップ数: %@"
+          }
+        }
+      }
+    },
+    "Each motion falls under the project's gravity unless it has its own. A training corpus can repeat a motion under different gravity.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "各モーションは、個別に設定しない限りプロジェクトの重力を使います。学習コーパスでは同じモーションを異なる重力で繰り返せます。"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "編集"
+          }
+        }
+      }
+    },
+    "Energy (J)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エネルギー（J）"
+          }
+        }
+      }
+    },
+    "Energy per frame (J)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームあたりのエネルギー（J）"
+          }
+        }
+      }
+    },
+    "Energy per frame is unavailable for this motion.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このモーションのフレーム別エネルギーは利用できません。"
+          }
+        }
+      }
+    },
+    "Energy timeline": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エネルギータイムライン"
+          }
+        }
+      }
+    },
+    "Every 2nd frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2フレームごと"
+          }
+        }
+      }
+    },
+    "Every 4th frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4フレームごと"
+          }
+        }
+      }
+    },
+    "Every frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全フレーム"
+          }
+        }
+      }
+    },
+    "Expand": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "展開"
+          }
+        }
+      }
+    },
+    "Expand the training panel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングパネルを展開"
+          }
+        }
+      }
+    },
+    "Expand training panel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングパネルを展開"
+          }
+        }
+      }
+    },
+    "Export": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "書き出し"
+          }
+        }
+      }
+    },
+    "Export Baked glTF…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ベイク済み glTF を書き出す…"
+          }
+        }
+      }
+    },
+    "Export Model…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルを書き出す…"
+          }
+        }
+      }
+    },
+    "Export Receipt…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レシートを書き出す…"
+          }
+        }
+      }
+    },
+    "Export glTF": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glTF を書き出す"
+          }
+        }
+      }
+    },
+    "Export glTF…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glTF を書き出す…"
+          }
+        }
+      }
+    },
+    "Fabric": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "生地"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不合格"
+          }
+        }
+      }
+    },
+    "Frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレーム"
+          }
+        }
+      }
+    },
+    "Frames": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレーム"
+          }
+        }
+      }
+    },
+    "Frames checked": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認したフレーム"
+          }
+        }
+      }
+    },
+    "Garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服"
+          }
+        }
+      }
+    },
+    "Garment energy %@ lower than skinning": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服のエネルギーはスキニングより %@ 低い"
+          }
+        }
+      }
+    },
+    "Garment energy per frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームごとの衣服エネルギー"
+          }
+        }
+      }
+    },
+    "Gravity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重力"
+          }
+        }
+      }
+    },
+    "Gravity %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重力 %@"
+          }
+        }
+      }
+    },
+    "Hide Body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディを隠す"
+          }
+        }
+      }
+    },
+    "Hide Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを隠す"
+          }
+        }
+      }
+    },
+    "Import": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み"
+          }
+        }
+      }
+    },
+    "Import %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を読み込む"
+          }
+        }
+      }
+    },
+    "Import Model…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルを読み込む…"
+          }
+        }
+      }
+    },
+    "Import glTF": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glTF を読み込む"
+          }
+        }
+      }
+    },
+    "Import glTF Scene…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glTF シーンを読み込む…"
+          }
+        }
+      }
+    },
+    "Import glTF…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "glTF を読み込む…"
+          }
+        }
+      }
+    },
+    "Inertia": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "慣性"
+          }
+        }
+      }
+    },
+    "Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタ"
+          }
+        }
+      }
+    },
+    "Jersey": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジャージー"
+          }
+        }
+      }
+    },
+    "Job": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジョブ"
+          }
+        }
+      }
+    },
+    "Jobs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジョブ"
+          }
+        }
+      }
+    },
+    "Jump to the next frame with the highest garment energy (⌘G)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服エネルギーが最も高い次のフレームへ移動（⌘G）"
+          }
+        }
+      }
+    },
+    "K %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K %lld"
+          }
+        }
+      }
+    },
+    "K = %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K = %lld"
+          }
+        }
+      }
+    },
+    "K blend shapes plus a tiny network, or a baked glTF any engine can play.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "K 個のブレンドシェイプと小さなネットワーク、またはどのエンジンでも再生できるベイク済み glTF。"
+          }
+        }
+      }
+    },
+    "Learning rate": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習率"
+          }
+        }
+      }
+    },
+    "Leather": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "レザー"
+          }
+        }
+      }
+    },
+    "MIT licence.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MIT ライセンス。"
+          }
+        }
+      }
+    },
+    "Mannequin in a T-shirt · 2 motions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tシャツのマネキン · モーション2つ"
+          }
+        }
+      }
+    },
+    "Mass": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "質量"
+          }
+        }
+      }
+    },
+    "Mean energy per frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームあたりの平均エネルギー"
+          }
+        }
+      }
+    },
+    "Mean garment energy per frame. Lower is closer to physical cloth.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームあたりの衣服の平均エネルギー。低いほど物理的な布に近くなります。"
+          }
+        }
+      }
+    },
+    "Mean skinned energy %@ J": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキニングの平均エネルギー %@ J"
+          }
+        }
+      }
+    },
+    "Mean skinned energy %@ J, neural %@ J": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキニングの平均エネルギー %@ J、ニューラル %@ J"
+          }
+        }
+      }
+    },
+    "Measured joints": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "計測ジョイント"
+          }
+        }
+      }
+    },
+    "Measuring against plain skinning…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常のスキニングと比較測定中…"
+          }
+        }
+      }
+    },
+    "Measuring energy per frame…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームごとのエネルギーを測定中…"
+          }
+        }
+      }
+    },
+    "Measuring the trained garment against plain skinning…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習済みの衣服を通常のスキニングと比較測定中…"
+          }
+        }
+      }
+    },
+    "Measuring…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "測定中…"
+          }
+        }
+      }
+    },
+    "Membrane": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "膜"
+          }
+        }
+      }
+    },
+    "Motion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーション"
+          }
+        }
+      }
+    },
+    "Motions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーション"
+          }
+        }
+      }
+    },
+    "Move Down": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下へ移動"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ移動"
+          }
+        }
+      }
+    },
+    "Network": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワーク"
+          }
+        }
+      }
+    },
+    "Neural": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ニューラル"
+          }
+        }
+      }
+    },
+    "Neural Cloth Studio": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neural Cloth Studio"
+          }
+        }
+      }
+    },
+    "Neural Garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ニューラルの衣服"
+          }
+        }
+      }
+    },
+    "Neural cloth trained": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ニューラルクロスを学習済み"
+          }
+        }
+      }
+    },
+    "Next Frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のフレーム"
+          }
+        }
+      }
+    },
+    "Next Motion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のモーション"
+          }
+        }
+      }
+    },
+    "Next Worst Frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のワーストフレーム"
+          }
+        }
+      }
+    },
+    "Next worst frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のワーストフレーム"
+          }
+        }
+      }
+    },
+    "No Project": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトなし"
+          }
+        }
+      }
+    },
+    "No Training Jobs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングジョブなし"
+          }
+        }
+      }
+    },
+    "No body-shape input": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体型入力なし"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "なし"
+          }
+        }
+      }
+    },
+    "Not trained": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未学習"
+          }
+        }
+      }
+    },
+    "Not trained yet": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ学習していません"
+          }
+        }
+      }
+    },
+    "Notes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモ"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開く"
+          }
+        }
+      }
+    },
+    "Open Project…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを開く…"
+          }
+        }
+      }
+    },
+    "Open Recent": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近使った項目を開く"
+          }
+        }
+      }
+    },
+    "Open Result as Project": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果をプロジェクトとして開く"
+          }
+        }
+      }
+    },
+    "Open a project, scene or model (⌘O)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト、シーン、モデルを開く（⌘O）"
+          }
+        }
+      }
+    },
+    "Open the demo sleeve at launch": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動時にデモ用の袖を開く"
+          }
+        }
+      }
+    },
+    "Open the project the model was trained for first.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先にモデルの学習元プロジェクトを開いてください。"
+          }
+        }
+      }
+    },
+    "Open the result as a new project": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果を新しいプロジェクトとして開く"
+          }
+        }
+      }
+    },
+    "Open…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開く…"
+          }
+        }
+      }
+    },
+    "Over %@ frames. Lower is closer to physical cloth.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ フレームの平均。低いほど物理的な布に近くなります。"
+          }
+        }
+      }
+    },
+    "Overlay": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オーバーレイ"
+          }
+        }
+      }
+    },
+    "Overrides": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上書き設定"
+          }
+        }
+      }
+    },
+    "Passed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合格"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止"
+          }
+        }
+      }
+    },
+    "Pause (Space)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止（スペース）"
+          }
+        }
+      }
+    },
+    "Physics energies appear here as the network learns.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワークの学習が進むと、物理エネルギーがここに表示されます。"
+          }
+        }
+      }
+    },
+    "Pinned": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "固定"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生"
+          }
+        }
+      }
+    },
+    "Play (Space)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生（スペース）"
+          }
+        }
+      }
+    },
+    "Playback": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生"
+          }
+        }
+      }
+    },
+    "Pose MLP": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズ MLP"
+          }
+        }
+      }
+    },
+    "Pose response": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズ応答"
+          }
+        }
+      }
+    },
+    "Pose steps": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズのステップ数"
+          }
+        }
+      }
+    },
+    "Pose steps: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズのステップ数: %@"
+          }
+        }
+      }
+    },
+    "Preparing frames…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレームを準備中…"
+          }
+        }
+      }
+    },
+    "Preset": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プリセット"
+          }
+        }
+      }
+    },
+    "Preview": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビュー"
+          }
+        }
+      }
+    },
+    "Preview body shape": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレビューする体型"
+          }
+        }
+      }
+    },
+    "Previous Frame": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前のフレーム"
+          }
+        }
+      }
+    },
+    "Previous Motion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前のモーション"
+          }
+        }
+      }
+    },
+    "Project": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト"
+          }
+        }
+      }
+    },
+    "Project default (%@)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトの既定値（%@）"
+          }
+        }
+      }
+    },
+    "Project name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト名"
+          }
+        }
+      }
+    },
+    "Project settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトの設定"
+          }
+        }
+      }
+    },
+    "Projects": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト"
+          }
+        }
+      }
+    },
+    "Projects are folders holding the meshes, motion and any trained model": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトは、メッシュ、モーション、学習済みモデルを格納するフォルダです"
+          }
+        }
+      }
+    },
+    "Qualify": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力検証"
+          }
+        }
+      }
+    },
+    "Qualify Inputs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力を検証"
+          }
+        }
+      }
+    },
+    "Qualify Inputs…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "入力を検証…"
+          }
+        }
+      }
+    },
+    "Queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キュー"
+          }
+        }
+      }
+    },
+    "Queue Training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習をキューに追加"
+          }
+        }
+      }
+    },
+    "Queue training for this garment (⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この衣服の学習をキューに追加（⌘R）"
+          }
+        }
+      }
+    },
+    "Queued %@ after the job that is training now.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を現在学習中のジョブの後に追加しました。"
+          }
+        }
+      }
+    },
+    "Reading scene…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シーンを読み込み中…"
+          }
+        }
+      }
+    },
+    "Ready to compare": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較できます"
+          }
+        }
+      }
+    },
+    "Recent": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近使った項目"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
+          }
+        }
+      }
+    },
+    "Remove Driver Joint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドライバージョイントを削除"
+          }
+        }
+      }
+    },
+    "Remove finished, failed and cancelled jobs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了、失敗、キャンセルしたジョブを削除"
+          }
+        }
+      }
+    },
+    "Required clearance": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "必要なクリアランス"
+          }
+        }
+      }
+    },
+    "Result": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "結果"
+          }
+        }
+      }
+    },
+    "Retrain": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再学習"
+          }
+        }
+      }
+    },
+    "Run": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "実行"
+          }
+        }
+      }
+    },
+    "Run Again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再実行"
+          }
+        }
+      }
+    },
+    "Run this job earlier (⌥⌘↑)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このジョブを先に実行（⌥⌘↑）"
+          }
+        }
+      }
+    },
+    "Run this job later (⌥⌘↓)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このジョブを後で実行（⌥⌘↓）"
+          }
+        }
+      }
+    },
+    "Sample Shirt": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サンプルシャツ"
+          }
+        }
+      }
+    },
+    "Samples": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サンプル"
+          }
+        }
+      }
+    },
+    "Samples below clearance": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリアランス未満のサンプル"
+          }
+        }
+      }
+    },
+    "Sampling": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サンプリング"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存"
+          }
+        }
+      }
+    },
+    "Save As…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別名で保存…"
+          }
+        }
+      }
+    },
+    "Save Project…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを保存…"
+          }
+        }
+      }
+    },
+    "Save the project or export the result": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトを保存、または結果を書き出す"
+          }
+        }
+      }
+    },
+    "Save the qualification result as JSON": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検証結果を JSON で保存"
+          }
+        }
+      }
+    },
+    "Schedule": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スケジュール"
+          }
+        }
+      }
+    },
+    "Scrub the motion (⌥⌘← and ⌥⌘→ step one frame)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーションをスクラブ（⌥⌘← と ⌥⌘→ で1フレーム移動）"
+          }
+        }
+      }
+    },
+    "Set Motion Gravity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モーションの重力を設定"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        }
+      }
+    },
+    "Shaded": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シェーディング"
+          }
+        }
+      }
+    },
+    "Ship": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出荷"
+          }
+        }
+      }
+    },
+    "Show Body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディを表示"
+          }
+        }
+      }
+    },
+    "Show Contact": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接触を表示"
+          }
+        }
+      }
+    },
+    "Show Inspector": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタを表示"
+          }
+        }
+      }
+    },
+    "Show body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディを表示"
+          }
+        }
+      }
+    },
+    "Show or hide the inspector (⌥⌘I)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "インスペクタの表示／非表示（⌥⌘I）"
+          }
+        }
+      }
+    },
+    "Show the body (⌘B)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボディを表示（⌘B）"
+          }
+        }
+      }
+    },
+    "Show the training queue (⇧⌘T)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングキューを表示（⇧⌘T）"
+          }
+        }
+      }
+    },
+    "Show this frame in the viewport": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このフレームをビューポートに表示"
+          }
+        }
+      }
+    },
+    "Silk": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シルク"
+          }
+        }
+      }
+    },
+    "Skinned": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキニング"
+          }
+        }
+      }
+    },
+    "Skinned Garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "スキニングの衣服"
+          }
+        }
+      }
+    },
+    "Started with Train: the result becomes the project's model": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「学習」から開始：結果がプロジェクトのモデルになります"
+          }
+        }
+      }
+    },
+    "Startup": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動"
+          }
+        }
+      }
+    },
+    "Step": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステップ"
+          }
+        }
+      }
+    },
+    "Steps": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステップ数"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止"
+          }
+        }
+      }
+    },
+    "Stop Training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を停止"
+          }
+        }
+      }
+    },
+    "Stop training and keep the model so far": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を停止し、ここまでのモデルを保持"
+          }
+        }
+      }
+    },
+    "Stop training and keep the model so far (⌘.)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を停止し、ここまでのモデルを保持（⌘.）"
+          }
+        }
+      }
+    },
+    "Stop training before closing this project.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロジェクトを閉じる前に学習を停止してください。"
+          }
+        }
+      }
+    },
+    "Stop training before undoing changes to this project.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロジェクトの変更を取り消す前に学習を停止してください。"
+          }
+        }
+      }
+    },
+    "Stopped before every frame was checked.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのフレームを確認する前に停止しました。"
+          }
+        }
+      }
+    },
+    "Stretch": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伸び"
+          }
+        }
+      }
+    },
+    "Stretch stiffness": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伸び剛性"
+          }
+        }
+      }
+    },
+    "Takes body shape (%lld joints)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体型入力あり（%lld ジョイント）"
+          }
+        }
+      }
+    },
+    "Teach a garment to wrinkle, fold and sway with its wearer.\nTrained on your Mac from physics alone, with no simulation data.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "着る人に合わせて、しわ、折れ、揺れを衣服に学ばせます。\nシミュレーションデータは不要。物理だけを手がかりに Mac で学習します。"
+          }
+        }
+      }
+    },
+    "Term": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項"
+          }
+        }
+      }
+    },
+    "That model was trained for a different garment.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このモデルは別の衣服用に学習されています。"
+          }
+        }
+      }
+    },
+    "The garment clears the body in every sampled frame.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サンプリングした全フレームで、衣服はボディから離れています。"
+          }
+        }
+      }
+    },
+    "The garment follows the body's rig.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服はボディのリグに追従します。"
+          }
+        }
+      }
+    },
+    "The garment isn't skinned. Its weights will be transferred from the nearest point on the body.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服にスキンがありません。ボディの最も近い点からウェイトを転写します。"
+          }
+        }
+      }
+    },
+    "The job trains a copy of the project as it is now; later edits don't change it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジョブは現時点のプロジェクトのコピーを学習します。後から編集しても影響しません。"
+          }
+        }
+      }
+    },
+    "The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of %lld motions.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワークは、%lld 個のモーションの全フレームで伸び、曲げ、重力、ボディ衝突、慣性を最小化し、衣服の静的なドレープ、次にダイナミクスを学習します。"
+          }
+        }
+      }
+    },
+    "The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of the motion.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワークは、モーションの全フレームで伸び、曲げ、重力、ボディ衝突、慣性を最小化し、衣服の静的なドレープ、次にダイナミクスを学習します。"
+          }
+        }
+      }
+    },
+    "The network sees these joints' rotations. Pick the ones that move the garment.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ネットワークはこれらのジョイントの回転を入力にします。衣服を動かすジョイントを選んでください。"
+          }
+        }
+      }
+    },
+    "The project changed after this check. Run it again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この検証の後にプロジェクトが変更されました。再実行してください。"
+          }
+        }
+      }
+    },
+    "The project's own body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクト本来のボディ"
+          }
+        }
+      }
+    },
+    "The rig, body and garment with their animations": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リグ、ボディ、衣服とそのアニメーション"
+          }
+        }
+      }
+    },
+    "The rig, body and garment, with the trained cloth baked as morph targets": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リグ、ボディ、衣服。学習済みのクロスをモーフターゲットとしてベイク"
+          }
+        }
+      }
+    },
+    "The sample shirt is missing from this build.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このビルドにはサンプルシャツが含まれていません。"
+          }
+        }
+      }
+    },
+    "This is a version %u model, which can't be upgraded: it has no gravity input or provenance. It plays as it is; retrain to get a current model.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これはバージョン %u のモデルで、アップグレードできません（重力入力と来歴情報がありません）。このまま再生できますが、最新のモデルにするには再学習してください。"
+          }
+        }
+      }
+    },
+    "This model was trained without shape input: on every shape it gives the base body's response. Retrain to learn the shapes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このモデルは体型入力なしで学習されているため、どの体型でもベースボディの応答になります。体型を学習するには再学習してください。"
+          }
+        }
+      }
+    },
+    "This project has only its own body. Add body shapes with the command-line tool to train one garment for several bodies.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロジェクトには本来のボディしかありません。コマンドラインツールで体型を追加すると、1つの衣服を複数のボディ向けに学習できます。"
+          }
+        }
+      }
+    },
+    "Total": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合計"
+          }
+        }
+      }
+    },
+    "Train": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習"
+          }
+        }
+      }
+    },
+    "Train Neural Cloth": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ニューラルクロスを学習"
+          }
+        }
+      }
+    },
+    "Train neural cloth for this garment (⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この衣服のニューラルクロスを学習（⌘R）"
+          }
+        }
+      }
+    },
+    "Train the garment to compare plain skinning with neural cloth": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服を学習すると、通常のスキニングとニューラルクロスを比較できます"
+          }
+        }
+      }
+    },
+    "Trained model": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習済みモデル"
+          }
+        }
+      }
+    },
+    "Training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習"
+          }
+        }
+      }
+    },
+    "Training Queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングキュー"
+          }
+        }
+      }
+    },
+    "Training another project": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のプロジェクトを学習中"
+          }
+        }
+      }
+    },
+    "Training device": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習デバイス"
+          }
+        }
+      }
+    },
+    "Training dynamics": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダイナミクスを学習中"
+          }
+        }
+      }
+    },
+    "Training pose response": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポーズ応答を学習中"
+          }
+        }
+      }
+    },
+    "Training queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングキュー"
+          }
+        }
+      }
+    },
+    "Training runs on the GPU with Metal Performance Shaders Graph.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習は Metal Performance Shaders Graph により GPU で実行されます。"
+          }
+        }
+      }
+    },
+    "Triangles": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "三角形"
+          }
+        }
+      }
+    },
+    "Two-bone arm · pre-trained": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2ボーンの腕 · 学習済み"
+          }
+        }
+      }
+    },
+    "Unavailable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "利用不可"
+          }
+        }
+      }
+    },
+    "Unsaved changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未保存の変更"
+          }
+        }
+      }
+    },
+    "Unsupervised neural cloth for real-time characters, trained on Apple silicon.\n\n": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リアルタイムキャラクター向けの教師なしニューラルクロス。Apple シリコンで学習します。\n\n"
+          }
+        }
+      }
+    },
+    "Unsupervised physics losses on the GPU: stretch, bending, gravity, collisions and inertia.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU 上の教師なし物理損失：伸び、曲げ、重力、衝突、慣性。"
+          }
+        }
+      }
+    },
+    "Upgraded the model from version %u to %u. It gives exactly the same cloth as before, on any body shape; retrain to learn body shapes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モデルをバージョン %1$u から %2$u にアップグレードしました。どの体型でも以前とまったく同じクロスになります。体型を学習するには再学習してください。"
+          }
+        }
+      }
+    },
+    "Use Project Gravity": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトの重力を使用"
+          }
+        }
+      }
+    },
+    "Vertices": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "頂点"
+          }
+        }
+      }
+    },
+    "Vertices on UV seams are welded so the cloth can't tear.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UV シーム上の頂点は溶接され、布が裂けないようにします。"
+          }
+        }
+      }
+    },
+    "Waiting in the training queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングキューで待機中"
+          }
+        }
+      }
+    },
+    "Welcome": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ようこそ"
+          }
+        }
+      }
+    },
+    "Window": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウ"
+          }
+        }
+      }
+    },
+    "Workspace": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ワークスペース"
+          }
+        }
+      }
+    },
+    "frames": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フレーム"
+          }
+        }
+      }
+    },
+    "garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服"
+          }
+        }
+      }
+    },
+    "max %@ mm · rms %@ mm": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最大 %@ mm · RMS %@ mm"
+          }
+        }
+      }
+    },
+    "queued": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待機中"
+          }
+        }
+      }
+    },
+    "trained": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習済み"
+          }
+        }
+      }
+    },
+    "training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習中"
+          }
+        }
+      }
+    },
+    "untrained": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未学習"
+          }
+        }
+      }
+    },
+    "windows": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ウインドウ"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
