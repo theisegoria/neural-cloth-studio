@@ -52,6 +52,10 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
     public var seed: UInt64 = 1
     /// Joints measured for the body-shape input: bone length and mean radius each. Empty or nil: no shape input.
     public var shapeJoints: [String]? = nil
+    /// Pose sequences (by name) held out of training batches and the feature normalisation; their energy is reported as
+    /// the validation energy. Nil or empty: none (absent from older project.json files, and omitted when nil so the
+    /// training digest of a project without it is unchanged).
+    public var validationSequences: [String]? = nil
     /// Loss weights (dimensionless multipliers on the physical energies).
     public var weights = LossWeights()
     public init() {}

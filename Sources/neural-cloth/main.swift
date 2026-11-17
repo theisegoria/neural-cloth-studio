@@ -7,11 +7,15 @@ import simd
 //   neural-cloth inspect <project>                         validate and summarise a project
 //   neural-cloth train <project> -o <model.nclothmodel>    train (Ctrl-C stops and saves)
 //       [--static-steps N] [--dynamic-steps N] [--batch N] [--window N] [--lr X] [--basis K] [--report N]
+//       [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
 //   neural-cloth evaluate <project> <model>                energy of the trained garment vs plain skinning
 //   neural-cloth scene <scene.glb>                         list a glTF file's meshes and animations
 //   neural-cloth import <scene.glb> -o <out.nclothproject> build a project from a glTF scene
 //       [--body NAME] [--garment NAME] [--clips A,B] [--fps N] [--name NAME]
 //   neural-cloth export-gltf <project> [model] -o <out.glb> the rig, body and garment (+ baked model) as glTF
+//   neural-cloth export-usd <project> [model] -o <out.usda|out.usdz>  the same as UsdSkel text USD or a USDZ package
+//   neural-cloth export-runtime <model> -o <dir>           reference Swift and C99 inference sources next to the model
+//   neural-cloth mcp [--root DIR]                          stdio MCP server (no training) confined to DIR
 
 let usage = """
 usage: neural-cloth demo <out.nclothproject> [--shapes N]
@@ -19,12 +23,16 @@ usage: neural-cloth demo <out.nclothproject> [--shapes N]
        neural-cloth qualify <project.nclothproject> [-o receipt.json] [--stride N]
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
+                          [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
        neural-cloth migrate <model.nclothmodel> -o <out.nclothmodel> [--shape-joints a,b,c]
        neural-cloth scene <scene.glb|scene.gltf>
        neural-cloth import <scene.glb|scene.gltf> -o <out.nclothproject> [--body NAME] [--garment NAME]
                            [--clips NAME,NAME] [--fps N] [--name NAME]
        neural-cloth export-gltf <project.nclothproject> [model.nclothmodel] -o <out.glb> [--body yes|no]
+       neural-cloth export-usd <project.nclothproject> [model.nclothmodel] -o <out.usda|out.usdz> [--body yes|no]
+       neural-cloth export-runtime <model.nclothmodel> -o <dir>
+       neural-cloth mcp [--root DIR]
 """
 
 struct Arguments {
@@ -129,6 +137,7 @@ func run() throws {
         if let v = try args.int("--window") { project.training.window = v }
         if let v = try args.int("--basis") { project.training.basisSize = v }
         if let v = try args.float("--lr") { project.training.learningRate = v }
+        if let names = args.options["--validate"] { project.training.validationSequences = names.split(separator: ",").map(String.init) }
         try project.validate()
         inspect(project)
         let stop = StopFlag()
@@ -138,10 +147,19 @@ func run() throws {
         source.resume()
         let trainer = try NeuralClothTrainer(project: project)
         let started = Date()
+        let checkpoint = args.options["--checkpoint"].map(url), resume = args.options["--resume"].map(url)
+        let interval = checkpoint == nil ? 0 : try args.int("--checkpoint-interval") ?? 1000
+        if let resume {
+            let saved = try NeuralClothCheckpoint(contentsOf: resume)
+            print("resuming \(saved.header.phase.rawValue) phase after step \(saved.header.step) (\(saved.header.completedSteps) of \(saved.header.totalSteps) steps)")
+        }
         let model = try trainer.train(reportInterval: try args.int("--report") ?? 50, progress: { p in
             print(String(format: "%@ %6d/%-6d loss %12.6f | membrane %10.6f bending %10.6f gravity %10.6f collision %10.6f inertia %10.6f | %6.1f steps/s",
-                         p.phase.rawValue as NSString, p.step, p.phaseSteps, p.loss, p.membrane, p.bending, p.gravity, p.collision, p.inertia, p.stepsPerSecond))
-        }, shouldContinue: { !stop.isStopped })
+                         p.phase.rawValue as NSString, p.step, p.phaseSteps, p.loss, p.membrane, p.bending, p.gravity, p.collision, p.inertia, p.stepsPerSecond)
+                  + (p.validation.map { String(format: " | validation %12.6f", $0) } ?? ""))
+        }, shouldContinue: { !stop.isStopped }, checkpointURL: checkpoint,
+           checkpointInterval: interval, resumeFrom: resume)
+        if let checkpoint { print("checkpoint \(checkpoint.path)") }
         try model.encoded().write(to: url(output), options: .atomic)
         print(String(format: "wrote %@ (%.0f s)", output as NSString, Date().timeIntervalSince(started)))
     case "evaluate":
@@ -184,6 +202,25 @@ func run() throws {
         let data = try GLTFExporter.export(project: project, model: model, includeBody: args.options["--body"] != "no")
         try data.write(to: url(output), options: .atomic)
         print("wrote \(output) (\(project.sequences.count) animations\(model.map { ", \($0.header.basisSize) morph targets" } ?? ""))")
+    case "export-usd":
+        guard let path = args.positional.first, let output = args.options["-o"] ?? args.options["--output"] else { throw CLIError(usage) }
+        let project = try ClothProject.load(from: url(path))
+        let model = try args.positional.dropFirst().first.map { try NeuralClothModel(data: try Data(contentsOf: url($0))) }
+        let data = try USDExporter.export(project: project, model: model, includeBody: args.options["--body"] != "no",
+                                          packaged: url(output).pathExtension.lowercased() == "usdz")
+        try data.write(to: url(output), options: .atomic)
+        print("wrote \(output) (\(project.sequences.count) animations\(model.map { ", \($0.header.basisSize) blend shapes" } ?? ""))")
+    case "export-runtime":
+        guard let path = args.positional.first, let output = args.options["-o"] ?? args.options["--output"] else { throw CLIError(usage) }
+        let source = url(path), directory = url(output)
+        // The model goes along unless the sources are written next to it already.
+        let alongside = source.deletingLastPathComponent().standardizedFileURL == directory.standardizedFileURL
+        let files = try NeuralClothRuntimeExport.write(to: directory, model: alongside ? nil : (source.lastPathComponent, try Data(contentsOf: source)))
+        if alongside { _ = try NeuralClothModel(data: try Data(contentsOf: source)) }
+        for f in [files.swift, files.cHeader, files.cSource] + (files.model.map { [$0] } ?? []) { print("wrote \(f.path)") }
+    case "mcp":
+        let root = url(args.options["--root"] ?? FileManager.default.currentDirectoryPath)
+        try NeuralClothMCPServer(root: root).serve(input: .standardInput, output: .standardOutput)
     default:
         print(usage)
     }

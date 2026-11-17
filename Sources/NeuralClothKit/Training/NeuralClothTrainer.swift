@@ -4,13 +4,15 @@ import MetalPerformanceShadersGraph
 
 public enum TrainingPhase: String, Sendable, Codable { case statics = "static", dynamics = "dynamic" }
 
-public struct TrainingProgress: Sendable {
+public struct TrainingProgress: Sendable, Codable, Equatable {
     public var phase: TrainingPhase
     public var step: Int, phaseSteps: Int
     /// Mean energy per frame (J) and its terms, weighted as trained.
     public var loss: Float
     public var membrane: Float, bending: Float, gravity: Float, collision: Float, inertia: Float, pinning: Float
     public var stepsPerSecond: Double
+    /// Mean energy per frame of the held-out validation windows under this phase's loss (nil without validation sequences).
+    public var validation: Float? = nil
 }
 
 public enum NeuralClothTrainingError: Error, CustomStringConvertible {
@@ -45,14 +47,27 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     struct RestTensors { var positions, m00, m10, m01, m11, area, angle, hingeWeight, mass: MPSGraphTensor }
     private(set) var restTensors: RestTensors!
     let graded: Bool
-    /// Batches are drawn one step ahead, so the CPU prepares step s+1's inputs while the GPU runs step s.
-    private lazy var batches = TrainingBatchPrefetch(dataset: dataset, batch: B, window: T)
+    /// Batches are drawn one step ahead, so the CPU prepares step s+1's inputs while the GPU runs step s. Dropped on
+    /// restore, so the next batch is drawn from the checkpoint's sampler state rather than the stale one.
+    private var prefetch: TrainingBatchPrefetch?
+    private var batches: TrainingBatchPrefetch {
+        if let prefetch { return prefetch }
+        let p = TrainingBatchPrefetch(dataset: dataset, batch: B, window: T); prefetch = p; return p
+    }
     /// Graded rest tensors per body shape, flattened once rather than on every step.
     private var gradedRest: [(tensor: MPSGraphTensor, size: Int, width: Int, values: [[Float]])] = []
     // Parameters.
     struct Parameter { let name: String; let value: MPSGraphTensor; let shape: [Int] }
     private(set) var staticParameters: [Parameter] = [], dynamicParameters: [Parameter] = []
     private(set) var basis: Parameter!
+    /// Every graph variable (parameters, Adam moments, beta powers): the state a checkpoint holds, in creation order.
+    private(set) var variables: [Parameter] = []
+    /// Per variable, a placeholder and the assign that loads it, so a checkpoint restores into the built graph.
+    private var loaders: [String: (placeholder: MPSGraphTensor, assign: MPSGraphOperation)] = [:]
+    /// Phase and steps completed in it; `train` continues from here.
+    public private(set) var position: (phase: TrainingPhase, step: Int) = (.statics, 0)
+    /// Every progress report so far (restored with a checkpoint).
+    public private(set) var reports: [TrainingProgress] = []
     // Outputs.
     private(set) var staticLoss: MPSGraphTensor!, dynamicLoss: MPSGraphTensor!
     private(set) var staticTerms: [MPSGraphTensor] = [], dynamicTerms: [MPSGraphTensor] = []
@@ -98,8 +113,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     private func parameter(_ name: String, _ shape: [Int], scale: Float) -> Parameter {
         let count = shape.reduce(1, *)
         let values = (0..<count).map { _ in scale == 0 ? 0 : random.normal() * scale }
+        return variable(name, values, shape)
+    }
+    private func variable(_ name: String, _ values: [Float], _ shape: [Int]) -> Parameter {
         let data = values.withUnsafeBytes { Data($0) }
-        return Parameter(name: name, value: graph.variable(with: data, shape: shape.ns, dataType: .float32, name: name), shape: shape)
+        let p = Parameter(name: name, value: graph.variable(with: data, shape: shape.ns, dataType: .float32, name: name), shape: shape)
+        variables.append(p)
+        return p
     }
     private func constant(_ values: [Float], _ shape: [Int]) -> MPSGraphTensor {
         graph.constant(values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
@@ -193,6 +213,10 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         staticLoss = sl; staticTerms = st; dynamicLoss = dl; dynamicTerms = dt
         staticUpdates = adam(loss: sl, parameters: staticParameters + [basis], prefix: "s")
         dynamicUpdates = adam(loss: dl, parameters: dynamicParameters, prefix: "d")
+        for v in variables {
+            let input = graph.placeholder(shape: v.shape.ns, dataType: .float32, name: "load." + v.name)
+            loaders[v.name] = (input, graph.assign(v.value, tensor: input, name: nil))
+        }
     }
 
     /// Mean energy per frame and its six terms for blend weights [N, K].
@@ -278,15 +302,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     private func adam(loss: MPSGraphTensor, parameters: [Parameter], prefix: String) -> [MPSGraphOperation] {
         let gradients = graph.gradients(of: loss, with: parameters.map(\.value), name: nil)
         let (beta1, beta2): (Float, Float) = (0.9, 0.999)
-        let b1p = graph.variable(with: [beta1].withUnsafeBytes { Data($0) }, shape: [1].ns, dataType: .float32, name: "\(prefix).beta1Power")
-        let b2p = graph.variable(with: [beta2].withUnsafeBytes { Data($0) }, shape: [1].ns, dataType: .float32, name: "\(prefix).beta2Power")
+        let b1p = variable("\(prefix).beta1Power", [beta1], [1]).value, b2p = variable("\(prefix).beta2Power", [beta2], [1]).value
         let lr = scalar(project.training.learningRate)
         var operations: [MPSGraphOperation] = []
         for p in parameters {
             guard let g = gradients[p.value] else { continue }
-            let zeros = Data(count: 4 * p.shape.reduce(1, *))
-            let momentum = graph.variable(with: zeros, shape: p.shape.ns, dataType: .float32, name: "\(p.name).m")
-            let velocity = graph.variable(with: zeros, shape: p.shape.ns, dataType: .float32, name: "\(p.name).v")
+            let zeros = [Float](repeating: 0, count: p.shape.reduce(1, *))
+            let momentum = variable("\(p.name).m", zeros, p.shape).value, velocity = variable("\(p.name).v", zeros, p.shape).value
             let out = graph.adam(learningRate: lr, beta1: scalar(beta1), beta2: scalar(beta2), epsilon: scalar(1e-8),
                                  beta1Power: b1p, beta2Power: b2p, values: p.value, momentum: momentum, velocity: velocity,
                                  maximumVelocity: nil, gradient: g, name: nil)
@@ -304,8 +326,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     private func tensorData(_ values: [Float], _ shape: [Int]) -> MPSGraphTensorData {
         MPSGraphTensorData(device: graphDevice, data: values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
     }
-    private func feeds() -> [MPSGraphTensor: MPSGraphTensorData] {
-        let batch = batches.next()
+    private func feeds(_ batch: TrainingBatchPrefetch.Batch) -> [MPSGraphTensor: MPSGraphTensorData] {
         let ids = batch.ids, frames = batch.frames
         var f: [MPSGraphTensor: MPSGraphTensorData] = [
             features: tensorData(frames.flatMap { dataset.normalise($0.features) }, [B, T, F]),
@@ -329,25 +350,105 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     /// `shouldContinue` to stop early (the model trained so far is still returned).
     public func train(reportInterval: Int = 50, progress: (TrainingProgress) -> Void = { _ in },
                       shouldContinue: () -> Bool = { true }) throws -> NeuralClothModel {
-        let c = project.training
+        try train(reportInterval: reportInterval, progress: progress, shouldContinue: shouldContinue, checkpointURL: nil)
+    }
+
+    /// As `train(reportInterval:progress:shouldContinue:)`, continuing from `position` (or from `resumeFrom`, restored
+    /// first) and saving the whole training state to `checkpointURL` every `checkpointInterval` steps of a phase
+    /// (0: never), when stopped and when done. Steps already completed are not repeated.
+    public func train(reportInterval: Int = 50, progress: (TrainingProgress) -> Void = { _ in },
+                      shouldContinue: () -> Bool = { true }, checkpointURL: URL?, checkpointInterval: Int = 0,
+                      resumeFrom: URL? = nil) throws -> NeuralClothModel {
+        if let resumeFrom { try restore(try NeuralClothCheckpoint(contentsOf: resumeFrom)) }
+        let c = project.training, reportInterval = max(reportInterval, 1)
+        func save() throws { if let checkpointURL { try checkpoint().write(to: checkpointURL) } }
         for (phase, steps, loss, terms, updates) in [(TrainingPhase.statics, c.staticSteps, staticLoss!, staticTerms, staticUpdates),
                                                       (.dynamics, c.dynamicSteps, dynamicLoss!, dynamicTerms, dynamicUpdates)] {
-            var clock = Date()
-            for step in 1...max(steps, 1) where steps > 0 {
-                guard shouldContinue() else { return try exportModel(includeDynamics: phase == .dynamics && step > 1) }
+            // A phase before the saved one is done; the saved one continues after its last completed step.
+            if phase == .statics, position.phase == .dynamics { continue }
+            let first = phase == position.phase ? position.step + 1 : 1
+            guard steps > 0, first <= steps else { continue }
+            position = (phase, first - 1)
+            var clock = Date(), reported = first - 1
+            for step in first...steps {
+                guard shouldContinue() else {
+                    try save()
+                    return try exportModel(includeDynamics: position.phase == .dynamics && position.step > 0)
+                }
                 let report = step % reportInterval == 0 || step == steps
                 let targets = report ? [loss] + terms : [loss]
-                let out = graph.run(with: queue, feeds: feeds(), targetTensors: targets, targetOperations: updates)
+                let out = graph.run(with: queue, feeds: feeds(batches.next()), targetTensors: targets, targetOperations: updates)
+                position = (phase, step)
                 if report {
                     let values = targets.map { read(out[$0]!)[0] }
                     guard values.allSatisfy(\.isFinite) else { throw NeuralClothTrainingError.nonFinite(step) }
-                    let rate = Double(reportInterval) / max(Date().timeIntervalSince(clock), 1e-9); clock = Date()
-                    progress(TrainingProgress(phase: phase, step: step, phaseSteps: steps, loss: values[0], membrane: values[1], bending: values[2],
-                                              gravity: values[3], collision: values[4], inertia: values[5], pinning: values[6], stepsPerSecond: rate))
+                    let rate = Double(step - reported) / max(Date().timeIntervalSince(clock), 1e-9); clock = Date(); reported = step
+                    var p = TrainingProgress(phase: phase, step: step, phaseSteps: steps, loss: values[0], membrane: values[1], bending: values[2],
+                                             gravity: values[3], collision: values[4], inertia: values[5], pinning: values[6], stepsPerSecond: rate)
+                    p.validation = validationEnergy(loss)
+                    reports.append(p)
+                    progress(p)
                 }
+                if checkpointInterval > 0, step % checkpointInterval == 0, step != steps { try save() }
             }
         }
+        try save()
         return try exportModel(includeDynamics: c.dynamicSteps > 0)
+    }
+
+    /// Fixed held-out windows (ids only: their inputs come from the dataset cache, not resident GPU buffers).
+    private lazy var validationSet = dataset.validationWindows(batch: B, window: T, count: Self.validationBatches)
+    static let validationBatches = 4
+
+    /// Mean of `loss` over the validation set, without updates.
+    private func validationEnergy(_ loss: MPSGraphTensor) -> Float? {
+        guard !validationSet.isEmpty else { return nil }
+        let total = validationSet.reduce(Float(0)) { sum, ids in
+            let batch = TrainingBatchPrefetch.Batch(ids: ids, frames: dataset.inputs(for: ids))
+            return sum + read(graph.run(with: queue, feeds: feeds(batch), targetTensors: [loss], targetOperations: nil)[loss]!)[0]
+        }
+        return total / Float(validationSet.count)
+    }
+
+    // MARK: Checkpoints
+
+    /// The whole training state as it stands: every variable, the position, the sampler and the normalisation.
+    public func checkpoint() throws -> NeuralClothCheckpoint {
+        let out = graph.run(with: queue, feeds: [:], targetTensors: variables.map(\.value), targetOperations: nil)
+        let header = NeuralClothCheckpoint.Header(
+            projectName: project.name, topologyIdentity: ClothProvenance.topology(project.garment),
+            trainingSHA256: try ClothProvenance.training(project), training: project.training,
+            phase: position.phase, step: position.step,
+            samplerState: String(prefetch?.resumeSamplerState ?? dataset.samplerState, radix: 16),
+            featureMean: dataset.featureMean, featureScale: dataset.featureScale,
+            tensors: variables.map { .init(name: $0.name, shape: $0.shape) }, reports: reports,
+            savedAt: ISO8601DateFormatter().string(from: Date()))
+        return NeuralClothCheckpoint(header: header, tensors: variables.map { read(out[$0.value]!) })
+    }
+
+    /// Loads a checkpoint into this trainer; the next `train` continues where it was saved. The project must be the
+    /// one it was saved from up to step counts: same garment, feature size and network (every variable must match).
+    public func restore(_ checkpoint: NeuralClothCheckpoint) throws {
+        let h = checkpoint.header
+        guard h.topologyIdentity == ClothProvenance.topology(project.garment) else {
+            throw ClothProjectError.invalid("the checkpoint was saved for a different garment")
+        }
+        guard h.tensors.count == variables.count, Set(h.tensors.map(\.name)) == Set(variables.map(\.name)),
+              let sampler = checkpoint.sampler else {
+            throw ClothProjectError.invalid("the checkpoint's network differs from this project's")
+        }
+        var feeds: [MPSGraphTensor: MPSGraphTensorData] = [:], assigns: [MPSGraphOperation] = []
+        for v in variables {
+            guard let i = h.tensors.firstIndex(where: { $0.name == v.name }), h.tensors[i].shape == v.shape, let loader = loaders[v.name] else {
+                throw ClothProjectError.invalid("checkpoint tensor \(v.name) has the wrong shape")
+            }
+            feeds[loader.placeholder] = tensorData(checkpoint.tensors[i], v.shape); assigns.append(loader.assign)
+        }
+        try dataset.restoreNormalisation(mean: h.featureMean, scale: h.featureScale)
+        _ = graph.run(with: queue, feeds: feeds, targetTensors: [], targetOperations: assigns)
+        prefetch = nil                       // waits for any drawn-ahead batch, then forgets it
+        dataset.samplerState = sampler
+        position = (h.phase, h.step); reports = h.reports
     }
 
     /// Current parameters as a model (graph [in, out] matrices transposed to row-major [out x in]).
