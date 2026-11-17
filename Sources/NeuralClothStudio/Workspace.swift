@@ -6,6 +6,7 @@ import SwiftUI
 /// inspector on the trailing edge and the training panel in the corner.
 struct Workspace: View {
     @Environment(StudioModel.self) private var studio
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("NCSTrainingPanelExpanded") private var panelExpanded = true
 
     var body: some View {
@@ -23,12 +24,14 @@ struct Workspace: View {
                     Spacer(minLength: 0)
                 }
                 TransportBar()
+                EnergyTimelineStrip()
             }
             .padding(18)
             if studio.isImporting { ProgressView("Building project…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20)) }
         }
         .navigationTitle(doc?.project.name ?? "")
         .navigationSubtitle(subtitle(doc))
+        .sheet(isPresented: $studio.showQualification) { QualificationSheet() }
         .inspector(isPresented: $studio.showInspector) {
             InspectorView().inspectorColumnWidth(min: 290, ideal: 320, max: 420)
         }
@@ -41,18 +44,22 @@ struct Workspace: View {
                 .pickerStyle(.segmented)
                 .labelStyle(.titleAndIcon)
                 .disabled(doc?.model == nil)
-                .help(doc?.model == nil ? "Train the garment to compare plain skinning with neural cloth" : "Compare plain skinning with neural cloth")
+                .accessibilityLabel("Garment")
+                .help(doc?.model == nil ? "Train the garment to compare plain skinning with neural cloth" : "Compare plain skinning with neural cloth (⌘1, ⌘2)")
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                if studio.isTraining {
+                if studio.isTraining && studio.trainingDocument == doc?.id {
                     Button { studio.stopTraining() } label: { Label("Stop", systemImage: "stop.fill") }
-                        .help("Stop training and keep the model so far")
+                        .help("Stop training and keep the model so far (⌘.)")
                 } else {
                     Button { studio.startTraining() } label: { Label("Train", systemImage: "brain") }
                         .buttonStyle(.glassProminent)
                         .disabled(doc == nil)
-                        .help("Train neural cloth for this garment")
+                        .help(studio.isTraining ? "Queue training for this garment (⌘R)" : "Train neural cloth for this garment (⌘R)")
                 }
+                Button { openWindow(id: StudioWindows.queue) } label: { Label("Queue", systemImage: "list.number") }
+                    .badge(studio.jobs.filter { $0.state == .waiting || $0.state == .running }.count)
+                    .help("Show the training queue (⇧⌘T)")
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
             ToolbarItemGroup(placement: .primaryAction) {
@@ -63,8 +70,11 @@ struct Workspace: View {
                     Button("Export Model…") { OpenPanels.exportModel(studio) }.disabled(doc?.model == nil)
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
                 .help("Save the project or export the result")
+                Button { studio.showQualification = true } label: { Label("Qualify", systemImage: "checkmark.shield") }
+                    .disabled(doc == nil)
+                    .help("Check the garment clears the body in every frame (⌥⌘K)")
                 Button { studio.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
-                    .help("Show or hide the inspector")
+                    .help("Show or hide the inspector (⌥⌘I)")
             }
         }
         .task(id: studio.selection) { await playLoop() }
@@ -72,7 +82,7 @@ struct Workspace: View {
 
     private func subtitle(_ doc: StudioDocument?) -> String {
         guard let doc else { return "" }
-        return doc.source + (doc.isEdited ? " — Edited" : "")
+        return doc.isEdited ? String(localized: "\(doc.source) — Edited") : doc.source
     }
 
     private func playLoop() async {
@@ -102,46 +112,55 @@ struct TransportBar: View {
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
                 .keyboardShortcut(.space, modifiers: [])
-                .help(studio.isPlaying ? "Pause" : "Play")
+                .help(studio.isPlaying ? "Pause (Space)" : "Play (Space)")
+                .accessibilityLabel(studio.isPlaying ? "Pause" : "Play")
 
                 HStack(spacing: 12) {
                     Menu {
                         ForEach(sequences.indices, id: \.self) { i in
-                            Button(sequences[i].name) { studio.sequenceIndex = i; studio.frame = 0 }
+                            Button { studio.selectSequence(i) } label: { Text(verbatim: sequences[i].name) }
                         }
                     } label: {
-                        Label(sequences[safe: studio.sequenceIndex]?.name ?? "Motion", systemImage: "figure.walk.motion")
+                        Label { Text(verbatim: sequences[safe: studio.sequenceIndex]?.name ?? String(localized: "Motion")) } icon: { Image(systemName: "figure.walk.motion") }
                             .lineLimit(1)
                     }
                     .menuStyle(.button).buttonStyle(.borderless)
                     .frame(maxWidth: 170)
+                    .accessibilityLabel("Motion")
+                    .help("Choose the motion (⌘[ and ⌘] step through them)")
                     Slider(value: Binding(get: { Double(studio.frame) }, set: { studio.frame = Int($0) }),
                            in: 0...Double(max(frames - 1, 1)))
                         .frame(minWidth: 100, maxWidth: 320)
                         .layoutPriority(-1)
+                        .accessibilityLabel("Frame")
+                        .accessibilityValue(Text("\(studio.frame + 1) of \(frames)"))
+                        .help("Scrub the motion (⌥⌘← and ⌥⌘→ step one frame)")
                     Text("\(studio.frame + 1) / \(frames)")
                         .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        .frame(width: 70, alignment: .trailing)
+                        .frame(minWidth: 56, idealWidth: 70, maxWidth: 90, alignment: .trailing)
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 9)
                 .glassEffect(.regular, in: .capsule)
                 .glassEffectID("timeline", in: glass)
 
                 Picker("Overlay", selection: $studio.heatMap) {
-                    ForEach(HeatMap.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    ForEach(HeatMap.allCases) { heat in Label { Text(verbatim: heat.title) } icon: { Image(systemName: heat.symbol) }.tag(heat) }
                 }
                 .pickerStyle(.menu)
                 .labelsHidden()
                 .fixedSize()
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .glassEffect(.regular, in: .capsule)
-                .help("Colour the garment by stretch or by contact with the body")
+                .accessibilityLabel("Overlay")
+                .help("Colour the garment by stretch or by contact with the body (⌥⌘1 to ⌥⌘3)")
 
                 Toggle(isOn: $studio.showBody) { Image(systemName: "figure.arms.open").frame(width: 22, height: 22) }
                     .toggleStyle(.button)
                     .buttonStyle(.glass)
                     .buttonBorderShape(.circle)
-                    .help("Show the body")
+                    .accessibilityLabel("Show body")
+                    .help("Show the body (⌘B)")
             }
         }
         .frame(maxWidth: .infinity)
@@ -173,6 +192,7 @@ struct TrainingPanel: View {
                 }
                 .buttonStyle(.glass).buttonBorderShape(.circle)
                 .help(expanded ? "Collapse" : "Expand")
+                .accessibilityLabel(expanded ? "Collapse training panel" : "Expand training panel")
             }
             if expanded {
                 if mine || (!studio.history.isEmpty && doc?.model == nil && studio.trainingDocument == nil) {
@@ -190,24 +210,30 @@ struct TrainingPanel: View {
     }
 
     private func title(_ doc: StudioDocument?, mine: Bool) -> String {
-        if mine { return studio.progress?.phase == .dynamics ? "Training dynamics" : "Training pose response" }
-        if studio.isTraining { return "Training another project" }
-        return doc?.model == nil ? "Not trained yet" : "Neural cloth trained"
+        if mine { return studio.progress?.phase == .dynamics ? String(localized: "Training dynamics") : String(localized: "Training pose response") }
+        if studio.isTraining { return String(localized: "Training another project") }
+        return doc?.model == nil ? String(localized: "Not trained yet") : String(localized: "Neural cloth trained")
     }
 
     private func status(_ doc: StudioDocument?, mine: Bool) -> String {
         if mine, let p = studio.progress {
-            let eta = studio.etaSeconds.map { " · \(Duration.seconds($0).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))) left" } ?? ""
-            return String(format: "%.0f steps/s", p.stepsPerSecond) + eta
+            let rate = p.stepsPerSecond.formatted(.number.precision(.fractionLength(0)))
+            if let eta = studio.etaSeconds {
+                let left = Duration.seconds(eta).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
+                return String(localized: "\(rate) steps/s · \(left) left")
+            }
+            return String(localized: "\(rate) steps/s")
         }
-        if mine { return "Preparing frames…" }
+        if mine { return String(localized: "Preparing frames…") }
         guard let doc else { return "" }
         if let e = doc.evaluation, e.skinned.total > 0 {
-            return "Garment energy \((1 - e.neural.total / e.skinned.total).formatted(.percent.precision(.fractionLength(1)))) lower than skinning"
+            let lower = (1 - e.neural.total / e.skinned.total).formatted(.percent.precision(.fractionLength(1)))
+            return String(localized: "Garment energy \(lower) lower than skinning")
         }
-        if doc.model != nil { return studio.isEvaluating ? "Measuring against plain skinning…" : "Ready to compare" }
+        if doc.model != nil { return studio.isEvaluating ? String(localized: "Measuring against plain skinning…") : String(localized: "Ready to compare") }
+        if studio.jobs.contains(where: { $0.documentID == doc.id && $0.state == .waiting }) { return String(localized: "Waiting in the training queue") }
         let t = doc.project.training
-        return "\((t.staticSteps + t.dynamicSteps).formatted()) steps · no simulation data needed"
+        return String(localized: "\((t.staticSteps + t.dynamicSteps).formatted()) steps · no simulation data needed")
     }
 }
 
@@ -215,7 +241,7 @@ struct TrainingProgressView: View {
     @Environment(StudioModel.self) private var studio
 
     var body: some View {
-        let t = studio.documents.first { $0.id == studio.trainingDocument }?.project.training ?? studio.current?.project.training
+        let t = studio.jobs.first { $0.id == studio.runningJob }?.project.training ?? studio.current?.project.training
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 phaseBar("Pose response", phase: .statics, total: t?.staticSteps ?? 1, tint: .teal)
@@ -227,9 +253,10 @@ struct TrainingProgressView: View {
                     .interpolationMethod(.monotone)
             }
             .chartYScale(type: .symmetricLog)
-            .chartForegroundStyleScale(["Total": Color.primary, "Membrane": .teal, "Bending": .purple, "Collision": .red, "Inertia": .orange])
+            .chartForegroundStyleScale([String(localized: "Total"): Color.primary, String(localized: "Membrane"): .teal, String(localized: "Bending"): .purple,
+                                        String(localized: "Collision"): .red, String(localized: "Inertia"): .orange])
             .chartLegend(position: .bottom, spacing: 8)
-            .chartXAxisLabel("Step").chartYAxisLabel("Energy per frame (J)")
+            .chartXAxisLabel(String(localized: "Step")).chartYAxisLabel(String(localized: "Energy per frame (J)"))
             .frame(height: 170)
             .overlay {
                 if studio.history.isEmpty { Text("Physics energies appear here as the network learns.").font(.callout).foregroundStyle(.secondary) }
@@ -237,12 +264,16 @@ struct TrainingProgressView: View {
         }
     }
 
-    private func phaseBar(_ title: String, phase: TrainingPhase, total: Int, tint: Color) -> some View {
+    private func phaseBar(_ title: LocalizedStringKey, phase: TrainingPhase, total: Int, tint: Color) -> some View {
         let p = studio.progress
         let value: Double = p.map { $0.phase == phase ? Double($0.step) : ($0.phase == .dynamics && phase == .statics ? Double(total) : 0) } ?? 0
         return VStack(alignment: .leading, spacing: 4) {
             ProgressView(value: min(value, Double(max(total, 1))), total: Double(max(total, 1))).tint(tint)
-            Text("\(title) · \(Int(value).formatted()) / \(total.formatted())").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Text(title)
+                Text(verbatim: "· \(Int(value).formatted()) / \(total.formatted())").monospacedDigit()
+            }
+            .font(.caption).foregroundStyle(.secondary)
         }
     }
 }
@@ -253,7 +284,9 @@ struct UntrainedView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of \(project.sequences.count == 1 ? "the motion" : "\(project.sequences.count) motions").")
+            Text(project.sequences.count == 1
+                 ? "The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of the motion."
+                 : "The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of \(project.sequences.count) motions.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Label("\(project.garment.vertices.count.formatted()) vertices", systemImage: "circle.grid.3x3")
@@ -263,7 +296,6 @@ struct UntrainedView: View {
             .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             Button { studio.startTraining() } label: { Label("Train Neural Cloth", systemImage: "brain").frame(maxWidth: .infinity) }
                 .buttonStyle(.glassProminent).controlSize(.large)
-                .disabled(studio.isTraining)
         }
     }
 }
@@ -302,25 +334,25 @@ struct ResultsView: View {
                 Button { OpenPanels.exportGLTF(studio) } label: { Label("Export glTF", systemImage: "square.and.arrow.up") }
                 Spacer(minLength: 0)
                 Button { studio.startTraining() } label: { Label("Retrain", systemImage: "arrow.clockwise") }
-                    .disabled(studio.isTraining)
+                    .disabled(studio.isTraining && studio.trainingDocument == document.id)
             }
             .buttonStyle(.glass)
             .padding(.top, 4)
         }
     }
 
-    private func row(_ name: String, _ skinned: Double, _ neural: Double) -> some View {
+    private func row(_ name: LocalizedStringKey, _ skinned: Double, _ neural: Double) -> some View {
         GridRow {
             Text(name)
-            Text(energy(skinned)).monospacedDigit().foregroundStyle(.secondary)
-            Text(energy(neural)).monospacedDigit()
-            Text(change(skinned, neural)).monospacedDigit()
+            Text(verbatim: Self.energy(skinned)).monospacedDigit().foregroundStyle(.secondary)
+            Text(verbatim: Self.energy(neural)).monospacedDigit()
+            Text(verbatim: Self.change(skinned, neural)).monospacedDigit()
                 .foregroundStyle(neural <= skinned ? Color.green : Color.orange)
         }
         .font(.callout)
     }
 
-    private func energy(_ j: Double) -> String {
+    static func energy(_ j: Double) -> String {
         switch abs(j) {
         case 0: "0 J"
         case ..<0.01: String(format: "%.1f mJ", j * 1000)
@@ -328,7 +360,7 @@ struct ResultsView: View {
         default: "\(Int(j.rounded()).formatted()) J"
         }
     }
-    private func change(_ a: Double, _ b: Double) -> String {
+    static func change(_ a: Double, _ b: Double) -> String {
         guard a > 1e-9 else { return "" }
         let r = b / a - 1
         return abs(r) < 0.001 ? "—" : r.formatted(.percent.precision(.fractionLength(abs(r) < 0.1 ? 1 : 0)).sign(strategy: .always()))
@@ -342,14 +374,14 @@ struct NotesBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "info.circle.fill").foregroundStyle(.tint)
-            Text(studio.notes.first ?? "").lineLimit(1)
+            Text(verbatim: studio.notes.first ?? "").lineLimit(1)
             if studio.notes.count > 1 {
                 Button("\(studio.notes.count - 1) more") { showAll = true }
                     .buttonStyle(.link)
                     .popover(isPresented: $showAll) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Import notes").font(.headline)
-                            ForEach(studio.notes, id: \.self) { Label($0, systemImage: "checkmark.circle").font(.callout) }
+                            Text("Notes").font(.headline)
+                            ForEach(studio.notes, id: \.self) { note in Label { Text(verbatim: note) } icon: { Image(systemName: "checkmark.circle") }.font(.callout) }
                         }
                         .padding(18).frame(width: 420, alignment: .leading)
                     }
@@ -357,6 +389,7 @@ struct NotesBanner: View {
             Button { withAnimation(.smooth) { studio.notes = [] } } label: { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
                 .help("Dismiss")
+                .accessibilityLabel("Dismiss")
         }
         .font(.callout)
         .padding(.horizontal, 16).padding(.vertical, 10)
