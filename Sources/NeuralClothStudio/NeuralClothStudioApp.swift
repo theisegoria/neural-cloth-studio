@@ -16,6 +16,13 @@ struct NeuralClothStudioApp: App {
         .defaultSize(width: 1500, height: 940)
         .commands { StudioCommands(studio: studio) }
 
+        Window("Training Queue", id: StudioWindows.queue) {
+            QueueWindow()
+                .environment(studio)
+        }
+        .defaultSize(width: 760, height: 540)
+        .keyboardShortcut("t", modifiers: [.command, .shift])
+
         Settings {
             SettingsView()
         }
@@ -24,6 +31,7 @@ struct NeuralClothStudioApp: App {
 
 struct StudioCommands: Commands {
     let studio: StudioModel
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -54,8 +62,23 @@ struct StudioCommands: Commands {
                 .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(studio.current == nil)
         }
         CommandMenu("Training") {
-            Button("Train") { studio.startTraining() }.keyboardShortcut("r").disabled(studio.current == nil || studio.isTraining)
+            Button(studio.isTraining ? "Queue Training" : "Train") { studio.startTraining() }.keyboardShortcut("r")
+                .disabled(studio.current == nil || (studio.isTraining && studio.trainingDocument == studio.selection))
             Button("Stop Training") { studio.stopTraining() }.keyboardShortcut(".").disabled(!studio.isTraining)
+            Divider()
+            Button("Training Queue") { openWindow(id: StudioWindows.queue) }
+            Button("Qualify Inputs…") { studio.showQualification = true }.keyboardShortcut("k", modifiers: [.command, .option])
+                .disabled(studio.current == nil)
+        }
+        CommandMenu("Playback") {
+            Button(studio.isPlaying ? "Pause" : "Play") { studio.isPlaying.toggle() }.disabled(studio.current == nil)
+            Divider()
+            Button("Previous Frame") { studio.step(by: -1) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option]).disabled(studio.current == nil)
+            Button("Next Frame") { studio.step(by: 1) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option]).disabled(studio.current == nil)
+            Button("Next Worst Frame") { studio.jumpToNextWorstFrame() }.keyboardShortcut("g").disabled(studio.currentTimeline == nil)
+            Divider()
+            Button("Previous Motion") { studio.cycleSequence(by: -1) }.keyboardShortcut("[").disabled((studio.current?.project.sequences.count ?? 0) < 2)
+            Button("Next Motion") { studio.cycleSequence(by: 1) }.keyboardShortcut("]").disabled((studio.current?.project.sequences.count ?? 0) < 2)
         }
         CommandGroup(after: .toolbar) {
             Button(studio.showInspector ? "Hide Inspector" : "Show Inspector") { studio.showInspector.toggle() }
@@ -64,8 +87,11 @@ struct StudioCommands: Commands {
             Button("Skinned Garment") { studio.showNeural = false }.keyboardShortcut("1").disabled(studio.current == nil)
             Button("Neural Garment") { studio.showNeural = true }.keyboardShortcut("2").disabled(studio.current?.model == nil)
             Button(studio.showBody ? "Hide Body" : "Show Body") { studio.showBody.toggle() }.keyboardShortcut("b")
-            Picker("Overlay", selection: Binding(get: { studio.heatMap }, set: { studio.heatMap = $0 })) {
-                ForEach(HeatMap.allCases) { Text($0.title).tag($0) }
+            Menu("Overlay") {
+                ForEach(Array(HeatMap.allCases.enumerated()), id: \.element) { i, heat in
+                    Toggle(isOn: Binding(get: { studio.heatMap == heat }, set: { if $0 { studio.heatMap = heat } })) { Text(verbatim: heat.title) }
+                        .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: [.command, .option])
+                }
             }
             Divider()
         }
@@ -81,9 +107,9 @@ enum About {
     @MainActor static func show() {
         let credits = NSMutableAttributedString()
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
-        credits.append(NSAttributedString(string: "Unsupervised neural cloth for real-time characters, trained on Apple silicon.\n\n", attributes: body))
-        credits.append(NSAttributedString(string: "Based on Neural Cloth Simulation (Bertiche, Madadi & Escalera, SIGGRAPH Asia 2022) and SNUG (Santesteban, Otaduy & Casas, CVPR 2022).\n\n", attributes: body))
-        credits.append(NSAttributedString(string: "MIT licence.", attributes: body))
+        credits.append(NSAttributedString(string: String(localized: "Unsupervised neural cloth for real-time characters, trained on Apple silicon.\n\n"), attributes: body))
+        credits.append(NSAttributedString(string: String(localized: "Based on Neural Cloth Simulation (Bertiche, Madadi & Escalera, SIGGRAPH Asia 2022) and SNUG (Santesteban, Otaduy & Casas, CVPR 2022).\n\n"), attributes: body))
+        credits.append(NSAttributedString(string: String(localized: "MIT licence."), attributes: body))
         NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
         NSApp.activate()
     }
@@ -102,7 +128,7 @@ struct SettingsView: View {
                 Toggle("Expand the training panel", isOn: $panelExpanded)
             }
             Section {
-                LabeledContent("Training device", value: MTLCreateSystemDefaultDevice()?.name ?? "Unavailable")
+                LabeledContent("Training device", value: MTLCreateSystemDefaultDevice()?.name ?? String(localized: "Unavailable"))
             } footer: {
                 Text("Training runs on the GPU with Metal Performance Shaders Graph.")
             }

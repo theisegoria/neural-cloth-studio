@@ -322,7 +322,8 @@ final class StudioModel {
     /// or network. With an undo manager the edit is undoable under `action`; edits sharing a `coalesce`
     /// key within a second (a slider drag, a stepper held down) undo as one.
     func update(undo: UndoManager? = nil, action: String? = nil, coalesce: String? = nil, _ change: (inout ClothProject) -> Void) {
-        guard var doc = current, !isTraining else { return }
+        // Queued jobs train a snapshot, so only the project that is training right now is locked.
+        guard var doc = current, !(isTraining && trainingDocument == doc.id) else { return }
         let before = EditSnapshot(project: doc.project, model: doc.model, evaluation: doc.evaluation)
         change(&doc.project)
         guard doc.project != before.project else { return }

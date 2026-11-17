@@ -20,7 +20,7 @@ struct InspectorView: View {
                 motion(doc)
             }
             .formStyle(.grouped)
-            .disabled(studio.isTraining)
+            .disabled(studio.isTraining && studio.trainingDocument == doc.id)
         } else {
             ContentUnavailableView("No Project", systemImage: "tshirt")
         }
