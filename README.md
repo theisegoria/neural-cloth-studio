@@ -32,9 +32,11 @@ needs no cloth sync.
 
 The app opens with two samples: a demo sleeve that's already trained, and the sample shirt.
 
-## Install
-Open the DMG and drag the app to Applications. The `neural-cloth` tool is in the DMG's *Command Line Tool* folder; copy it to a folder on your `PATH`.
-If a build isn't notarized, right-click the app and choose **Open** the first time.
+## Download
+Get the DMG from [Releases](https://github.com/theisegoria/neural-cloth-studio/releases/latest), open it and drag
+Neural Cloth Studio to Applications. The `neural-cloth` tool is in the DMG's *Command Line Tool* folder; copy it to a
+folder on your `PATH`. Requires macOS 27 on Apple silicon. Release builds are signed with a Developer ID but not
+notarized: the first time, right-click the app in Applications and choose **Open**, then **Open** again.
 
 ## Build from source
 Open `Neural Cloth Studio.xcodeproj` in Xcode 27 and run the **Neural Cloth Studio** scheme. Debug and Release builds
