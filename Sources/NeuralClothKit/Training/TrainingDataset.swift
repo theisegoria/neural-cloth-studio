@@ -77,6 +77,18 @@ public final class TrainingDataset: @unchecked Sendable {
         }
     }
 
+    /// Replaces the normalisation with a checkpoint's, so a resumed run feeds exactly the features it trained on.
+    func restoreNormalisation(mean: [Float], scale: [Float]) throws {
+        guard mean.count == featureSize, scale.count == featureSize else { throw ClothProjectError.invalid("checkpoint feature size differs from the project") }
+        featureMean = mean; featureScale = scale
+    }
+
+    /// The window sampler's state before its next draw; setting it replays the draws from that point.
+    public var samplerState: UInt64 {
+        get { random.state }
+        set { random = SplitMix64(seed: newValue) }
+    }
+
     public func normalise(_ x: [Float]) -> [Float] { (0..<featureSize).map { (x[$0] - featureMean[$0]) * featureScale[$0] } }
 
     /// Peak |weight| per basis vector over sequences spread through the corpus, each on one body, run as the engine runs them.
@@ -159,7 +171,9 @@ public final class TrainingBatchPrefetch: @unchecked Sendable {
     public struct Batch: Sendable { public let ids: [TrainingDataset.FrameID]; public let frames: [FrameInputs] }
     private final class Pending: @unchecked Sendable {
         let ids: [TrainingDataset.FrameID]; let group = DispatchGroup(); var frames: [FrameInputs] = []
-        init(ids: [TrainingDataset.FrameID]) { self.ids = ids }
+        /// The sampler state this batch was drawn from: where a resumed run must restart, since the batch is not yet used.
+        let sampler: UInt64
+        init(ids: [TrainingDataset.FrameID], sampler: UInt64) { self.ids = ids; self.sampler = sampler }
     }
     public let dataset: TrainingDataset
     let batch: Int, window: Int
@@ -169,7 +183,8 @@ public final class TrainingBatchPrefetch: @unchecked Sendable {
     public init(dataset: TrainingDataset, batch: Int, window: Int) { self.dataset = dataset; self.batch = batch; self.window = window }
 
     private func start() -> Pending {
-        let job = Pending(ids: dataset.sampleWindows(batch: batch, window: window)), dataset = dataset
+        let sampler = dataset.samplerState
+        let job = Pending(ids: dataset.sampleWindows(batch: batch, window: window), sampler: sampler), dataset = dataset
         queue.async(group: job.group) { job.frames = dataset.inputs(for: job.ids) }
         return job
     }
@@ -181,6 +196,9 @@ public final class TrainingBatchPrefetch: @unchecked Sendable {
         pending = start()
         return Batch(ids: current.ids, frames: current.frames)
     }
+
+    /// The sampler state that draws the next batch `next()` returns: the drawn-ahead batch's origin when one is pending.
+    public var resumeSamplerState: UInt64 { pending?.sampler ?? dataset.samplerState }
 
     deinit { pending?.group.wait() }
 }
@@ -195,7 +213,8 @@ final class DisjointWrites<Element>: @unchecked Sendable {
 
 /// Small deterministic PRNG (Steele, Lea & Flood 2014).
 public struct SplitMix64: Sendable {
-    private var state: UInt64
+    /// The whole generator state: `SplitMix64(seed: g.state)` continues exactly where `g` is.
+    public private(set) var state: UInt64
     public init(seed: UInt64) { state = seed }
     public mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
