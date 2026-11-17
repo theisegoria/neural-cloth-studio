@@ -4,6 +4,23 @@ import simd
 import Testing
 
 @Suite struct TrainingInputTests {
+    /// The demo sleeve sits 12 mm outside the arm, so every contact normal must point from the arm towards it and the
+    /// skinned sleeve must carry no collision energy. Inward normals made training pull the sleeve inside the arm.
+    @Test func demoContactNormalsPointOutOfTheArm() {
+        let project = DemoProject.make(segments: 12, rings: 10, seconds: 1)
+        let p = project.variants[0]
+        let model = Kinematics.modelTransforms(skeleton: p.skeleton, sequence: p.sequences[0], frame: 0)
+        let matrices = Kinematics.skinningMatrices(skeleton: p.skeleton, model: model)
+        let body = Kinematics.skin(p.body.vertices, skin: p.body.skin, matrices: matrices)
+        let garment = Kinematics.skin(p.garment.vertices, skin: p.garment.skin, matrices: matrices)
+        let search = TriangleContactSearch(positions: body, triangles: p.body.triangles)
+        let contacts = garment.map { search.nearest($0)! }
+        for (x, c) in zip(garment, contacts) { #expect(simd_dot(c.normal, x - c.point) > 0.005) }
+        let terms = ClothEnergy.evaluate(project: p, rest: ClothRest(project: p), positions: garment,
+                                         bodyPoints: contacts.map(\.point), bodyNormals: contacts.map(\.normal))
+        #expect(terms.collision == 0)
+    }
+
     /// Refitting a rest-pose BVH gives the same closest points and contact normals as building one per frame.
     @Test func refitContactMatchesRebuiltContact() {
         let project = DemoProject.make(segments: 12, rings: 10, seconds: 1, shapes: 1)

@@ -28,7 +28,8 @@ public enum DemoProject {
             for s in 0..<segments { for r in 0..<rings {
                 let a = UInt32(s * rings + r), b = UInt32(s * rings + (r + 1) % rings)
                 let c = UInt32((s + 1) * rings + r), d = UInt32((s + 1) * rings + (r + 1) % rings)
-                triangles.append(SIMD3(a, c, b)); triangles.append(SIMD3(b, c, d))
+                // Counter-clockwise seen from outside, so face normals (and contact normals) point out of the tube.
+                triangles.append(SIMD3(a, b, c)); triangles.append(SIMD3(b, d, c))
             } }
             return SurfaceMesh(vertices: vertices, triangles: triangles, skin: Skin(joints: joints, weights: weights))
         }
