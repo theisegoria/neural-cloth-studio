@@ -1,14 +1,18 @@
 import NeuralClothKit
 import SwiftUI
+import simd
 
-/// Garment material, network and schedule settings for the current project.
+/// Garment material, network and schedule settings for the current project. Every edit goes through
+/// the window's undo manager; slider drags and held steppers undo as one step.
 struct InspectorView: View {
     @Environment(StudioModel.self) private var studio
+    @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         if let doc = studio.current {
             Form {
                 garment(doc)
+                shapes(doc)
                 fabric(doc)
                 network(doc)
                 schedule(doc)
@@ -22,18 +26,80 @@ struct InspectorView: View {
         }
     }
 
+    private func edit(_ action: String, coalesce: String? = nil, _ change: (inout ClothProject) -> Void) {
+        studio.update(undo: undoManager, action: action, coalesce: coalesce, change)
+    }
+
     // MARK: Sections
 
     private func garment(_ doc: StudioDocument) -> some View {
         let p = doc.project
         let mass = p.garmentVertexMass().reduce(0, +)
-        return Section("Garment") {
+        let massText = mass.formatted(.number.precision(.fractionLength(mass < 1 ? 3 : 2)))
+        return Section {
             LabeledContent("Vertices", value: p.garment.vertices.count.formatted())
             LabeledContent("Triangles", value: p.garment.triangles.count.formatted())
-            LabeledContent("Mass", value: mass.formatted(.number.precision(.fractionLength(mass < 1 ? 3 : 2))) + " kg")
-            LabeledContent("Pinned", value: p.pinned.isEmpty ? "None" : "\(p.pinned.count.formatted()) vertices")
-            LabeledContent("Body", value: "\(p.body.vertices.count.formatted()) vertices · \(p.skeleton.count) joints")
+            LabeledContent("Mass", value: String(localized: "\(massText) kg"))
+            LabeledContent("Pinned", value: p.pinned.isEmpty ? String(localized: "None") : String(localized: "\(p.pinned.count.formatted()) vertices"))
+            LabeledContent("Body", value: String(localized: "\(p.body.vertices.count.formatted()) vertices · \(p.skeleton.count) joints"))
+        } header: {
+            Text("Garment")
+        } footer: {
+            Button { studio.showQualification = true } label: { Label("Qualify Inputs…", systemImage: "checkmark.shield") }
+                .buttonStyle(.link)
+                .help("Check that the skinned garment clears the body in every frame of every motion and body shape")
         }
+    }
+
+    private func shapes(_ doc: StudioDocument) -> some View {
+        let p = doc.project
+        let header = doc.model?.header
+        return Section {
+            if p.shapes.isEmpty {
+                Text("This project has only its own body. Add body shapes with the command-line tool to train one garment for several bodies.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Picker("Preview", selection: Binding(get: { studio.previewShape }, set: { studio.shapeIndex = $0 })) {
+                    ShapeRow(name: String(localized: "Base body"), detail: String(localized: "The project's own body")).tag(Int?.none)
+                    ForEach(Array(p.shapes.enumerated()), id: \.offset) { i, shape in
+                        ShapeRow(name: shape.name, detail: Self.deltaSummary(shape)).tag(Optional(i))
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                .accessibilityLabel("Preview body shape")
+                if let joints = p.training.shapeJoints, !joints.isEmpty {
+                    LabeledContent("Measured joints", value: joints.joined(separator: ", "))
+                }
+            }
+            LabeledContent("Trained model") {
+                if let header {
+                    if header.shapeSize > 0 {
+                        Label("Takes body shape (\((header.shapeJoints ?? []).count) joints)", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Label("No body-shape input", systemImage: "minus.circle").foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("Not trained").foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Body shapes")
+        } footer: {
+            if let header, header.shapeSize == 0, !p.shapes.isEmpty {
+                Text("This model was trained without shape input: on every shape it gives the base body's response. Retrain to learn the shapes.")
+            }
+        }
+    }
+
+    /// "max 12.3 mm · rms 4.1 mm" of the body's displacement from the base body.
+    static func deltaSummary(_ shape: BodyShape) -> String {
+        let lengths = shape.bodyDeltas.map { simd_length($0) }
+        let maxMM = (lengths.max() ?? 0) * 1000
+        let rmsMM = (lengths.isEmpty ? 0 : (lengths.reduce(0) { $0 + $1 * $1 } / Float(lengths.count)).squareRoot()) * 1000
+        let a = maxMM.formatted(.number.precision(.fractionLength(1))), b = rmsMM.formatted(.number.precision(.fractionLength(1)))
+        return String(localized: "max \(a) mm · rms \(b) mm")
     }
 
     private func fabric(_ doc: StudioDocument) -> some View {
@@ -41,19 +107,23 @@ struct InspectorView: View {
         return Section {
             Picker("Fabric", selection: Binding(get: { FabricPreset.matching(m) }, set: { preset in
                 guard let preset else { return }
-                studio.update { project in
-                    let margin = project.material.collisionMargin
+                edit(String(localized: "Change Fabric")) { project in
+                    let margin = project.material.collisionMargin, gravity = project.material.gravity
                     project.material = preset.material
-                    project.material.collisionMargin = margin
+                    project.material.collisionMargin = margin; project.material.gravity = gravity
                 }
             })) {
-                ForEach(FabricPreset.allCases) { Text($0.title).tag(Optional($0)) }
+                ForEach(FabricPreset.allCases) { Text(verbatim: $0.title).tag(Optional($0)) }
                 if FabricPreset.matching(m) == nil { Text("Custom").tag(FabricPreset?.none) }
             }
-            slider("Areal density", value: m.arealDensity, in: 0.05...1.0, format: "%.2f kg/m²") { v in studio.update { $0.material.arealDensity = v } }
-            slider("Stretch stiffness", value: m.stretchStiffness, in: 200...20_000, format: "%.0f N/m", logarithmic: true) { v in studio.update { $0.material.stretchStiffness = v } }
-            slider("Bending stiffness", value: m.bendingStiffness * 1e5, in: 0.1...50, format: "%.2g ×10⁻⁵ N·m", logarithmic: true) { v in studio.update { $0.material.bendingStiffness = v / 1e5 } }
-            slider("Collision margin", value: m.collisionMargin * 1000, in: 0.5...10, format: "%.1f mm") { v in studio.update { $0.material.collisionMargin = v / 1000 } }
+            slider("Areal density", action: String(localized: "Change Areal Density"), key: "density", value: m.arealDensity, in: 0.05...1.0,
+                   format: "%.2f kg/m²") { $0.material.arealDensity = $1 }
+            slider("Stretch stiffness", action: String(localized: "Change Stretch Stiffness"), key: "stretch", value: m.stretchStiffness, in: 200...20_000,
+                   format: "%.0f N/m", logarithmic: true) { $0.material.stretchStiffness = $1 }
+            slider("Bending stiffness", action: String(localized: "Change Bending Stiffness"), key: "bending", value: m.bendingStiffness * 1e5, in: 0.1...50,
+                   format: "%.2g ×10⁻⁵ N·m", logarithmic: true) { $0.material.bendingStiffness = $1 / 1e5 }
+            slider("Collision margin", action: String(localized: "Change Collision Margin"), key: "margin", value: m.collisionMargin * 1000, in: 0.5...10,
+                   format: "%.1f mm") { $0.material.collisionMargin = $1 / 1000 }
         } header: {
             Text("Fabric")
         } footer: {
@@ -63,29 +133,30 @@ struct InspectorView: View {
 
     private func network(_ doc: StudioDocument) -> some View {
         let t = doc.project.training
+        let mlps: [[Int]] = [[128, 128], [256, 256], [512, 512], [256, 256, 256]]
         return Section("Network") {
-            stepper("Blend shapes (K)", value: t.basisSize, in: 8...256, step: 8) { v in studio.update { $0.training.basisSize = v } }
-            Picker("Pose MLP", selection: Binding(get: { t.staticHidden }, set: { v in studio.update { $0.training.staticHidden = v } })) {
-                ForEach([[128, 128], [256, 256], [512, 512], [256, 256, 256]], id: \.self) { Text($0.map(String.init).joined(separator: " × ")).tag($0) }
-                if ![[128, 128], [256, 256], [512, 512], [256, 256, 256]].contains(t.staticHidden) {
-                    Text(t.staticHidden.map(String.init).joined(separator: " × ")).tag(t.staticHidden)
+            stepper("Blend shapes (K)", key: "basis", value: t.basisSize, in: 8...256, step: 8) { $0.training.basisSize = $1 }
+            Picker("Pose MLP", selection: Binding(get: { t.staticHidden }, set: { v in edit(String(localized: "Change Pose MLP")) { $0.training.staticHidden = v } })) {
+                ForEach(mlps, id: \.self) { Text(verbatim: $0.map(String.init).joined(separator: " × ")).tag($0) }
+                if !mlps.contains(t.staticHidden) {
+                    Text(verbatim: t.staticHidden.map(String.init).joined(separator: " × ")).tag(t.staticHidden)
                 }
             }
-            Picker("Dynamics GRU", selection: Binding(get: { t.dynamicHidden }, set: { v in studio.update { $0.training.dynamicHidden = v } })) {
+            Picker("Dynamics GRU", selection: Binding(get: { t.dynamicHidden }, set: { v in edit(String(localized: "Change Dynamics GRU")) { $0.training.dynamicHidden = v } })) {
                 ForEach(Array(Set([32, 64, 128, 256, t.dynamicHidden])).sorted(), id: \.self) { Text("\($0) units").tag($0) }
             }
-            stepper("Window", value: t.window, in: 3...32, step: 1, unit: "frames") { v in studio.update { $0.training.window = v } }
+            stepper("Window", key: "window", value: t.window, in: 3...32, step: 1, unit: String(localized: "frames")) { $0.training.window = $1 }
         }
     }
 
     private func schedule(_ doc: StudioDocument) -> some View {
         let t = doc.project.training
         return Section("Schedule") {
-            stepper("Pose steps", value: t.staticSteps, in: 0...200_000, step: 1000) { v in studio.update { $0.training.staticSteps = v } }
-            stepper("Dynamics steps", value: t.dynamicSteps, in: 0...200_000, step: 1000) { v in studio.update { $0.training.dynamicSteps = v } }
-            stepper("Batch", value: t.batchSize, in: 1...64, step: 1, unit: "windows") { v in studio.update { $0.training.batchSize = v } }
-            Picker("Learning rate", selection: Binding(get: { t.learningRate }, set: { v in studio.update { $0.training.learningRate = v } })) {
-                ForEach(Array(Set([Float(3e-4), 1e-3, 3e-3, t.learningRate])).sorted(), id: \.self) { Text(String(format: "%g", $0)).tag($0) }
+            stepper("Pose steps", key: "static", value: t.staticSteps, in: 0...200_000, step: 1000) { $0.training.staticSteps = $1 }
+            stepper("Dynamics steps", key: "dynamic", value: t.dynamicSteps, in: 0...200_000, step: 1000) { $0.training.dynamicSteps = $1 }
+            stepper("Batch", key: "batch", value: t.batchSize, in: 1...64, step: 1, unit: String(localized: "windows")) { $0.training.batchSize = $1 }
+            Picker("Learning rate", selection: Binding(get: { t.learningRate }, set: { v in edit(String(localized: "Change Learning Rate")) { $0.training.learningRate = v } })) {
+                ForEach(Array(Set([Float(3e-4), 1e-3, 3e-3, t.learningRate])).sorted(), id: \.self) { Text(verbatim: String(format: "%g", $0)).tag($0) }
             }
         }
     }
@@ -95,13 +166,13 @@ struct InspectorView: View {
         return Section {
             DisclosureGroup("\(chosen.count) of \(names.count) joints") {
                 ForEach(names, id: \.self) { name in
-                    Toggle(name, isOn: Binding(get: { chosen.contains(name) }, set: { on in
-                        studio.update { p in
+                    Toggle(isOn: Binding(get: { chosen.contains(name) }, set: { on in
+                        edit(on ? String(localized: "Add Driver Joint") : String(localized: "Remove Driver Joint")) { p in
                             var set = Set(p.training.driverJoints)
                             if on { set.insert(name) } else if set.count > 1 { set.remove(name) }
                             p.training.driverJoints = p.skeleton.names.filter(set.contains)
                         }
-                    }))
+                    })) { Text(verbatim: name) }
                     .toggleStyle(.checkbox)
                 }
             }
@@ -113,35 +184,106 @@ struct InspectorView: View {
     }
 
     private func motion(_ doc: StudioDocument) -> some View {
-        Section("Motion") {
-            ForEach(Array(doc.project.sequences.enumerated()), id: \.offset) { _, s in
-                LabeledContent(s.name, value: "\(s.frameCount) frames · \(s.framesPerSecond.formatted()) fps")
+        let g = doc.project.material.gravity
+        return Section {
+            ForEach(Array(doc.project.sequences.enumerated()), id: \.offset) { i, s in
+                GravityRow(index: i, sequence: s, projectGravity: g) { action, coalesce, gravity in
+                    edit(action, coalesce: coalesce) { $0.sequences[i].gravity = gravity }
+                }
             }
+        } header: {
+            Text("Motion")
+        } footer: {
+            Text("Each motion falls under the project's gravity unless it has its own. A training corpus can repeat a motion under different gravity.")
         }
     }
 
     // MARK: Controls
 
-    private func slider(_ title: String, value: Float, in range: ClosedRange<Float>, format: String, logarithmic: Bool = false,
-                        set: @escaping @MainActor (Float) -> Void) -> some View {
+    private func slider(_ title: LocalizedStringKey, action: String, key: String, value: Float, in range: ClosedRange<Float>, format: String,
+                        logarithmic: Bool = false, set: @escaping (inout ClothProject, Float) -> Void) -> some View {
         let toSlider: (Float) -> Double = { logarithmic ? Double(log(max($0, range.lowerBound))) : Double($0) }
         let fromSlider: (Double) -> Float = { logarithmic ? Float(exp($0)) : Float($0) }
         return VStack(alignment: .leading, spacing: 2) {
-            LabeledContent(title, value: String(format: format, value))
-            Slider(value: Binding(get: { toSlider(value) }, set: { v in MainActor.assumeIsolated { set(fromSlider(v)) } }),
-                   in: toSlider(range.lowerBound)...toSlider(range.upperBound))
+            LabeledContent(title) { Text(verbatim: String(format: format, value)).monospacedDigit() }
+            Slider(value: Binding(get: { toSlider(value) }, set: { v in
+                MainActor.assumeIsolated { edit(action, coalesce: key) { set(&$0, fromSlider(v)) } }
+            }), in: toSlider(range.lowerBound)...toSlider(range.upperBound))
                 .labelsHidden()
+                .accessibilityLabel(title)
+                .accessibilityValue(Text(verbatim: String(format: format, value)))
         }
     }
 
-    private func stepper(_ title: String, value: Int, in range: ClosedRange<Int>, step: Int, unit: String = "",
-                         set: @escaping @MainActor (Int) -> Void) -> some View {
+    private func stepper(_ title: LocalizedStringKey, key: String, value: Int, in range: ClosedRange<Int>, step: Int, unit: String = "",
+                         set: @escaping (inout ClothProject, Int) -> Void) -> some View {
         LabeledContent(title) {
             HStack(spacing: 8) {
-                Text(value.formatted() + (unit.isEmpty ? "" : " \(unit)")).monospacedDigit()
-                Stepper(title, value: Binding(get: { value }, set: { v in MainActor.assumeIsolated { set(v) } }), in: range, step: step)
+                Text(verbatim: value.formatted() + (unit.isEmpty ? "" : " \(unit)")).monospacedDigit()
+                Stepper(title, value: Binding(get: { value }, set: { v in
+                    MainActor.assumeIsolated { edit(String(localized: "Change Training Settings"), coalesce: key) { set(&$0, v) } }
+                }), in: range, step: step)
                     .labelsHidden()
+                    .accessibilityLabel(title)
             }
         }
+    }
+}
+
+private struct ShapeRow: View {
+    let name: String, detail: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: name)
+            Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        }
+    }
+}
+
+/// One motion's frame count and its gravity: the project default or a vector of its own.
+private struct GravityRow: View {
+    let index: Int
+    let sequence: PoseSequence
+    let projectGravity: SIMD3<Float>
+    let set: (String, String?, SIMD3<Float>?) -> Void
+
+    var body: some View {
+        let custom = sequence.gravity != nil
+        VStack(alignment: .leading, spacing: 6) {
+            LabeledContent {
+                Text("\(sequence.frameCount) frames · \(sequence.framesPerSecond.formatted()) fps").monospacedDigit()
+            } label: {
+                Text(verbatim: sequence.name)
+            }
+            Picker("Gravity", selection: Binding(get: { custom }, set: { on in
+                set(on ? String(localized: "Set Motion Gravity") : String(localized: "Use Project Gravity"), nil, on ? projectGravity : nil)
+            })) {
+                Text("Project default (\(Self.describe(projectGravity)))").tag(false)
+                Text("Custom").tag(true)
+            }
+            if let g = sequence.gravity {
+                HStack(spacing: 6) {
+                    component("x", g, 0); component("y", g, 1); component("z", g, 2)
+                    Text(verbatim: "m/s²").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func component(_ axis: String, _ g: SIMD3<Float>, _ i: Int) -> some View {
+        TextField(value: Binding(get: { Double(g[i]) }, set: { v in
+            guard v.isFinite else { return }
+            var next = g; next[i] = Float(v)
+            set(String(localized: "Change Motion Gravity"), "gravity-\(index)-\(i)", next)
+        }), format: .number.precision(.fractionLength(0...3))) { Text(verbatim: axis) }
+        .textFieldStyle(.roundedBorder)
+        .multilineTextAlignment(.trailing)
+        .frame(minWidth: 44, idealWidth: 60, maxWidth: 80)
+        .accessibilityLabel(Text("Gravity \(axis)"))
+    }
+
+    static func describe(_ g: SIMD3<Float>) -> String {
+        if g.x == 0, g.z == 0 { return String(localized: "\(g.y.formatted()) m/s² in y") }
+        return "\(g.x.formatted()), \(g.y.formatted()), \(g.z.formatted())"
     }
 }

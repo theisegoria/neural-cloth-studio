@@ -1,0 +1,227 @@
+import Foundation
+import NeuralClothKit
+
+/// Settings a queued job changes on its project before training. Nil keeps the project's value.
+struct TrainingOverrides: Hashable, Sendable {
+    var fabric: FabricPreset?
+    var basisSize: Int?
+    var staticSteps: Int?
+    var dynamicSteps: Int?
+
+    var isEmpty: Bool { fabric == nil && basisSize == nil && staticSteps == nil && dynamicSteps == nil }
+
+    func apply(to project: inout ClothProject) {
+        if let fabric {
+            let margin = project.material.collisionMargin, gravity = project.material.gravity
+            project.material = fabric.material
+            project.material.collisionMargin = margin; project.material.gravity = gravity
+        }
+        if let basisSize { project.training.basisSize = basisSize }
+        if let staticSteps { project.training.staticSteps = staticSteps }
+        if let dynamicSteps { project.training.dynamicSteps = dynamicSteps }
+    }
+
+    /// "Denim · K 96 · 8,000 + 4,000 steps", or "Project settings".
+    var summary: String {
+        var parts: [String] = []
+        if let fabric { parts.append(fabric.title) }
+        if let basisSize { parts.append(String(localized: "K \(basisSize)")) }
+        if staticSteps != nil || dynamicSteps != nil {
+            let s = staticSteps.map { $0.formatted() } ?? "–", d = dynamicSteps.map { $0.formatted() } ?? "–"
+            parts.append(String(localized: "\(s) + \(d) steps"))
+        }
+        return parts.isEmpty ? String(localized: "Project settings") : parts.joined(separator: " · ")
+    }
+}
+
+enum TrainingJobState: Equatable, Sendable {
+    case waiting, running, finished, cancelled
+    case failed(String)
+}
+
+/// One training run in the queue: a snapshot of a project (with overrides applied) and its result.
+struct TrainingJob: Identifiable, Sendable {
+    let id = UUID()
+    let documentID: StudioDocument.ID
+    let name: String
+    /// The project as it was when queued, before the overrides; the result applies to the document only if it still matches.
+    let baseProject: ClothProject
+    let overrides: TrainingOverrides
+    /// The toolbar's Train: the result becomes the document's model. Other jobs keep their result for comparison.
+    let appliesToDocument: Bool
+    var state = TrainingJobState.waiting
+    var progress: TrainingProgress?
+    var started: Date?, ended: Date?
+    var model: NeuralClothModel?
+    var evaluation: ClothEvaluation?
+    var evaluationFailed = false
+    /// Finished, but not yet measured against plain skinning.
+    var awaitingEvaluation: Bool { state == .finished && model != nil && evaluation == nil && !evaluationFailed }
+    /// Stopped with Cancel (discard) rather than Stop (keep the model so far).
+    var discardOnStop = false
+
+    var project: ClothProject { var p = baseProject; overrides.apply(to: &p); return p }
+    var totalSteps: Int { let t = project.training; return t.staticSteps + t.dynamicSteps }
+    var stepsDone: Int {
+        guard let p = progress else { return state == .finished ? totalSteps : 0 }
+        return p.step + (p.phase == .dynamics ? project.training.staticSteps : 0)
+    }
+    var fraction: Double { Double(stepsDone) / Double(max(totalSteps, 1)) }
+}
+
+extension StudioModel {
+    var etaSeconds: Double? {
+        guard let job = jobs.first(where: { $0.id == runningJob }) else { return nil }
+        return eta(for: job)
+    }
+
+    /// Remaining time: measured for the running job, estimated from the last rate for waiting ones.
+    func eta(for job: TrainingJob) -> Double? {
+        switch job.state {
+        case .running:
+            guard let p = job.progress, p.stepsPerSecond > 0 else { return nil }
+            return Double(max(job.totalSteps - job.stepsDone, 0)) / p.stepsPerSecond
+        case .waiting:
+            guard let rate = lastStepsPerSecond, rate > 0 else { return nil }
+            return Double(job.totalSteps) / rate
+        default: return nil
+        }
+    }
+
+    /// The toolbar's Train: a one-job queue entry whose result becomes the current document's model.
+    func startTraining() {
+        guard let doc = current else { return }
+        guard !jobs.contains(where: { $0.documentID == doc.id && $0.appliesToDocument && ($0.state == .waiting || $0.state == .running) }) else { return }
+        enqueue(doc.id, overrides: .init(), appliesToDocument: true)
+        if isTraining { notes = [String(localized: "Queued \(doc.project.name) after the job that is training now.")] }
+    }
+
+    /// Adds a job for an open document and starts it when nothing else is training.
+    func enqueue(_ documentID: StudioDocument.ID, overrides: TrainingOverrides, appliesToDocument: Bool = false) {
+        guard let doc = documents.first(where: { $0.id == documentID }) else { return }
+        jobs.append(TrainingJob(documentID: doc.id, name: doc.project.name, baseProject: doc.project, overrides: overrides,
+                                appliesToDocument: appliesToDocument))
+        runNextJob()
+    }
+
+    /// Stop: ends the running job and keeps the model trained so far.
+    func stopTraining() { stopRequested.stop() }
+
+    /// Cancel: a waiting job leaves the queue; the running one stops and its result is discarded.
+    func cancel(_ id: TrainingJob.ID) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+        switch jobs[i].state {
+        case .waiting: jobs[i].state = .cancelled; jobs[i].ended = .now
+        case .running: jobs[i].discardOnStop = true; stopRequested.stop()
+        default: break
+        }
+    }
+
+    func removeJob(_ id: TrainingJob.ID) {
+        guard let job = jobs.first(where: { $0.id == id }), job.state != .running else { return }
+        jobs.removeAll { $0.id == id }
+    }
+
+    func clearFinishedJobs() { jobs.removeAll { $0.state != .waiting && $0.state != .running } }
+
+    /// Reorders waiting jobs (offsets into `jobs`); finished and running jobs keep their places.
+    func moveJobs(from source: IndexSet, to destination: Int) {
+        guard source.allSatisfy({ jobs[safe: $0]?.state == .waiting }) else { return }
+        jobs.move(fromOffsets: source, toOffset: destination)
+    }
+
+    func moveJob(_ id: TrainingJob.ID, by delta: Int) {
+        guard let i = jobs.firstIndex(where: { $0.id == id }), jobs[i].state == .waiting else { return }
+        let waiting = jobs.indices.filter { jobs[$0].state == .waiting }
+        guard let w = waiting.firstIndex(of: i), let j = waiting[safe: w + delta] else { return }
+        jobs.swapAt(i, j)
+    }
+
+    /// Opens a finished job's project (with its overrides) and model as a new document.
+    func openResult(_ id: TrainingJob.ID) {
+        guard let job = jobs.first(where: { $0.id == id }), job.state == .finished, let model = job.model else { return }
+        var project = job.project
+        if !job.overrides.isEmpty { project.name = "\(job.name) (\(job.overrides.summary))" }
+        add(StudioDocument(url: nil, project: project, model: model, evaluation: job.evaluation,
+                           source: String(localized: "Training queue"), isEdited: true))
+    }
+
+    func runNextJob() {
+        guard !isTraining, let i = jobs.firstIndex(where: { $0.state == .waiting }) else { return }
+        let job = jobs[i], project = job.project, id = job.id
+        jobs[i].state = .running; jobs[i].started = .now
+        runningJob = id; isTraining = true; trainingDocument = job.documentID
+        history = []; progress = nil; errorMessage = nil; trainingStarted = .now
+        let stop = StopBox(); stopRequested = stop
+        Task.detached(priority: .userInitiated) {
+            do {
+                let trainer = try NeuralClothTrainer(project: project)
+                let model = try trainer.train(reportInterval: 25, progress: { p in
+                    Task { @MainActor in self.record(p, job: id, project: project) }
+                }, shouldContinue: { !stop.isStopped })
+                await MainActor.run { self.finishJob(id, model: model, error: nil) }
+            } catch {
+                await MainActor.run { self.finishJob(id, model: nil, error: error) }
+            }
+        }
+    }
+
+    private func record(_ p: TrainingProgress, job: TrainingJob.ID, project: ClothProject) {
+        guard runningJob == job else { return }
+        progress = p
+        if p.stepsPerSecond > 0 { lastStepsPerSecond = p.stepsPerSecond }
+        if let i = jobs.firstIndex(where: { $0.id == job }) { jobs[i].progress = p }
+        let offset = p.phase == .dynamics ? project.training.staticSteps : 0
+        for (term, value) in [(String(localized: "Total"), p.loss), (String(localized: "Membrane"), p.membrane), (String(localized: "Bending"), p.bending),
+                              (String(localized: "Collision"), p.collision), (String(localized: "Inertia"), p.inertia)] {
+            history.append(LossSample(step: offset + p.step, phase: p.phase, term: term, value: Double(value)))
+        }
+    }
+
+    private func finishJob(_ id: TrainingJob.ID, model: NeuralClothModel?, error: Error?) {
+        isTraining = false; trainingDocument = nil; runningJob = nil
+        if let i = jobs.firstIndex(where: { $0.id == id }) {
+            jobs[i].ended = .now
+            if let error {
+                jobs[i].state = .failed("\(error)")
+                errorMessage = "\(error)"
+            } else if jobs[i].discardOnStop {
+                jobs[i].state = .cancelled
+            } else if let model {
+                jobs[i].state = .finished; jobs[i].model = model
+                let job = jobs[i]
+                if job.appliesToDocument, let d = documents.firstIndex(where: { $0.id == job.documentID }) {
+                    if documents[d].project == job.baseProject {
+                        documents[d].model = model; documents[d].evaluation = nil; documents[d].isEdited = true; documents[d].revision += 1
+                        if selection == job.documentID { showNeural = true }
+                    } else {
+                        notes = [String(localized: "\(job.name) changed while it trained, so the new model stays in the training queue.")]
+                    }
+                }
+            }
+        }
+        evaluateJobs()
+        runNextJob()
+    }
+
+    /// Measures finished jobs against plain skinning, one at a time, off the main actor.
+    func evaluateJobs() {
+        guard !isEvaluatingJob, let i = jobs.firstIndex(where: \.awaitingEvaluation),
+              let model = jobs[i].model else { return }
+        isEvaluatingJob = true
+        let id = jobs[i].id, project = jobs[i].project
+        Task {
+            let result = try? await Task.detached(priority: .utility) { try ClothEvaluation.evaluate(project: project, model: model) }.value
+            isEvaluatingJob = false
+            if let j = jobs.firstIndex(where: { $0.id == id }) {
+                jobs[j].evaluation = result; jobs[j].evaluationFailed = result == nil
+                let job = jobs[j]
+                if job.appliesToDocument, let d = documents.firstIndex(where: { $0.id == job.documentID }), documents[d].model == model {
+                    documents[d].evaluation = result
+                }
+            }
+            evaluateJobs()
+            evaluateCurrent()
+        }
+    }
+}

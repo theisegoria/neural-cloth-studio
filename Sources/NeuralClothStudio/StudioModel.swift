@@ -13,6 +13,9 @@ struct StudioDocument: Identifiable, Hashable {
     /// Where the project came from, for the sidebar ("Shirt.glb", "Built-in demo").
     var source: String
     var isEdited = false
+    /// Bumped on every change to the project or the model, so caches (energy timeline,
+    /// qualification) can key on (id, revision) instead of comparing whole projects.
+    var revision = 0
     static func == (a: StudioDocument, b: StudioDocument) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
@@ -33,7 +36,13 @@ struct PendingImport: Identifiable {
 enum HeatMap: String, CaseIterable, Identifiable {
     case off, stretch, penetration
     var id: Self { self }
-    var title: String { ["off": "Shaded", "stretch": "Stretch", "penetration": "Body Contact"][rawValue]! }
+    var title: String {
+        switch self {
+        case .off: String(localized: "Shaded")
+        case .stretch: String(localized: "Stretch")
+        case .penetration: String(localized: "Body Contact")
+        }
+    }
     var symbol: String { ["off": "circle.lefthalf.filled", "stretch": "arrow.left.and.right", "penetration": "hand.raised"][rawValue]! }
 }
 
@@ -41,7 +50,15 @@ enum HeatMap: String, CaseIterable, Identifiable {
 enum FabricPreset: String, CaseIterable, Identifiable {
     case jersey, cotton, denim, silk, leather
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String {
+        switch self {
+        case .jersey: String(localized: "Jersey")
+        case .cotton: String(localized: "Cotton")
+        case .denim: String(localized: "Denim")
+        case .silk: String(localized: "Silk")
+        case .leather: String(localized: "Leather")
+        }
+    }
     var material: ClothMaterial {
         var m = ClothMaterial()
         switch self {
@@ -81,28 +98,49 @@ final class StudioModel {
     var showNeural = true
     var showBody = true
     var heatMap = HeatMap.off
+    /// Body shape the viewport previews: nil is the project's own body, otherwise an index into
+    /// `current.project.shapes`. Reset when the selection changes. Read `previewShape` for a value
+    /// that is always valid for the current project; pass it to `PosedFrame.evaluate(shape:)`.
+    var shapeIndex: Int?
     // Panels.
     var showInspector = true
+    var showQualification = false
     var pendingImport: PendingImport?
     var isImporting = false
     var notes: [String] = []
     var errorMessage: String?
-    // Training.
+    // Training. The running queue job mirrors its state here for the training panel.
     var isTraining = false
     var trainingDocument: StudioDocument.ID?
     var progress: TrainingProgress?
     var history: [LossSample] = []
     var trainingStarted: Date?
     var isEvaluating = false
-    private var stopRequested = StopBox()
+    var jobs: [TrainingJob] = []
+    var runningJob: TrainingJob.ID?
+    /// Last measured training rate, for estimating waiting jobs.
+    var lastStepsPerSecond: Double?
+    var stopRequested = StopBox()
+    var isEvaluatingJob = false
+    // Analysis caches, keyed by document revision.
+    var timelines: [EnergyTimelineKey: EnergyTimeline] = [:]
+    var timelineInFlight: EnergyTimelineKey?
+    var qualification: QualificationRun?
 
     private(set) var recents: [URL] = []
     private static let recentsKey = "NCSRecentProjects"
     static let modelFileName = "model.nclothmodel"
+    private var coalescing: (key: String, document: StudioDocument.ID, at: Date)?
 
     var current: StudioDocument? {
         get { documents.first { $0.id == selection } }
         set { if let newValue, let i = documents.firstIndex(where: { $0.id == newValue.id }) { documents[i] = newValue } }
+    }
+
+    /// `shapeIndex` when it names a shape of the current project, otherwise nil (the base body).
+    var previewShape: Int? {
+        guard let i = shapeIndex, let doc = current, doc.project.shapes.indices.contains(i) else { return nil }
+        return i
     }
 
     init() {
@@ -117,13 +155,15 @@ final class StudioModel {
     }
 
     func select(_ id: StudioDocument.ID?) {
-        selection = id; frame = 0; sequenceIndex = 0
+        selection = id; frame = 0; sequenceIndex = 0; shapeIndex = nil
         if let doc = current { showNeural = doc.model != nil; evaluateCurrent() }
     }
 
     func close(_ id: StudioDocument.ID) {
-        guard !(isTraining && trainingDocument == id) else { errorMessage = "Stop training before closing this project."; return }
+        guard !(isTraining && trainingDocument == id) else { errorMessage = String(localized: "Stop training before closing this project."); return }
         documents.removeAll { $0.id == id }
+        timelines = timelines.filter { $0.key.document != id }
+        if qualification?.document == id { qualification?.cancel(); qualification = nil }
         if selection == id { select(documents.last?.id) }
     }
 
@@ -132,12 +172,12 @@ final class StudioModel {
         let project = DemoProject.make()
         var model: NeuralClothModel?
         if let url = StudioResources.demoModel, let data = try? Data(contentsOf: url), let m = try? NeuralClothModel(data: data),
-           m.header.garmentVertices == project.garment.vertices.count { model = m }
-        add(StudioDocument(url: nil, project: project, model: model, source: "Built-in demo"))
+           m.header.garmentVertices == project.garment.vertices.count { model = Self.upgraded(m).model }
+        add(StudioDocument(url: nil, project: project, model: model, source: String(localized: "Built-in demo")))
     }
 
     func openSampleShirt() {
-        guard let url = StudioResources.sampleShirt else { errorMessage = "The sample shirt is missing from this build."; return }
+        guard let url = StudioResources.sampleShirt else { errorMessage = String(localized: "The sample shirt is missing from this build."); return }
         beginImport(url)
     }
 
@@ -157,7 +197,11 @@ final class StudioModel {
             var doc = StudioDocument(url: url, project: project, source: url.lastPathComponent)
             let modelURL = url.appendingPathComponent(Self.modelFileName)
             if let data = try? Data(contentsOf: modelURL), let model = try? NeuralClothModel(data: data),
-               model.header.garmentVertices == project.garment.vertices.count { doc.model = model }
+               model.header.garmentVertices == project.garment.vertices.count {
+                let upgrade = Self.upgraded(model)
+                doc.model = upgrade.model
+                if let note = upgrade.note { notes = [note]; doc.isEdited = upgrade.model != model }
+            }
             add(doc); noteRecent(url)
         } catch { errorMessage = "\(error)" }
     }
@@ -168,16 +212,17 @@ final class StudioModel {
             defer { isImporting = false }
             do {
                 let summary = try await Task.detached { try GLTFImporter.inspect(url) }.value
+                let file = url.lastPathComponent
                 guard let body = summary.suggestedBody else {
-                    errorMessage = "\(url.lastPathComponent) has no skinned mesh to use as the body. Export the character with its armature."
+                    errorMessage = String(localized: "\(file) has no skinned mesh to use as the body. Export the character with its armature.")
                     return
                 }
                 guard let garment = summary.suggestedGarment else {
-                    errorMessage = "\(url.lastPathComponent) needs a second mesh for the garment."
+                    errorMessage = String(localized: "\(file) needs a second mesh for the garment.")
                     return
                 }
                 guard !summary.clips.isEmpty else {
-                    errorMessage = "\(url.lastPathComponent) has no animations. Export at least one action with the armature."
+                    errorMessage = String(localized: "\(file) has no animations. Export at least one action with the armature.")
                     return
                 }
                 pendingImport = PendingImport(url: url, summary: summary, options: GLTFImportOptions(body: body, garment: garment))
@@ -207,14 +252,31 @@ final class StudioModel {
         } catch { errorMessage = "\(error)" }
     }
 
-    func importModel(_ url: URL) {
-        guard var doc = current else { errorMessage = "Open the project the model was trained for first."; return }
+    /// Lifts an older model to the current format with the library's migration (as `neural-cloth migrate`
+    /// does): v2 gains zero-weight shape inputs and keeps its exact output; v1 cannot be migrated and
+    /// plays as it is. The note says what happened, nil when the model was already current.
+    static func upgraded(_ model: NeuralClothModel) -> (model: NeuralClothModel, note: String?) {
+        let version = model.header.version
+        guard version < NeuralClothModel.version else { return (model, nil) }
         do {
-            let model = try NeuralClothModel(data: Data(contentsOf: url))
-            guard model.header.garmentVertices == doc.project.garment.vertices.count else {
-                errorMessage = "That model was trained for a different garment."; return
+            let migrated = try model.migrated()
+            let to = migrated.header.version
+            return (migrated, String(localized: "Upgraded the model from version \(version) to \(to). It gives exactly the same cloth as before, on any body shape; retrain to learn body shapes."))
+        } catch {
+            return (model, String(localized: "This is a version \(version) model, which can't be upgraded: it has no gravity input or provenance. It plays as it is; retrain to get a current model."))
+        }
+    }
+
+    func importModel(_ url: URL) {
+        guard var doc = current else { errorMessage = String(localized: "Open the project the model was trained for first."); return }
+        do {
+            let loaded = try NeuralClothModel(data: Data(contentsOf: url))
+            guard loaded.header.garmentVertices == doc.project.garment.vertices.count else {
+                errorMessage = String(localized: "That model was trained for a different garment."); return
             }
-            doc.model = model; doc.evaluation = nil; doc.isEdited = true; current = doc; showNeural = true
+            let upgrade = Self.upgraded(loaded)
+            doc.model = upgrade.model; doc.evaluation = nil; doc.isEdited = true; doc.revision += 1; current = doc; showNeural = true
+            if let note = upgrade.note { notes = [note] }
             evaluateCurrent()
         } catch { errorMessage = "\(error)" }
     }
@@ -248,16 +310,61 @@ final class StudioModel {
         }
     }
 
-    /// Applies an edit to the current project; a trained model no longer matches it.
-    func update(_ change: (inout ClothProject) -> Void) {
+    // MARK: Editing and undo
+
+    /// What an inspector edit can change, so undo can put it all back (an edit that clears the model
+    /// restores the model on undo).
+    struct EditSnapshot: Sendable {
+        var project: ClothProject, model: NeuralClothModel?, evaluation: ClothEvaluation?
+    }
+
+    /// Applies an edit to the current project; a trained model no longer matches a new garment, fabric
+    /// or network. With an undo manager the edit is undoable under `action`; edits sharing a `coalesce`
+    /// key within a second (a slider drag, a stepper held down) undo as one.
+    func update(undo: UndoManager? = nil, action: String? = nil, coalesce: String? = nil, _ change: (inout ClothProject) -> Void) {
         guard var doc = current, !isTraining else { return }
-        let before = doc.project
+        let before = EditSnapshot(project: doc.project, model: doc.model, evaluation: doc.evaluation)
         change(&doc.project)
-        guard doc.project != before else { return }
-        if doc.project.garment != before.garment || doc.project.training != before.training || doc.project.material != before.material {
+        guard doc.project != before.project else { return }
+        if doc.project.garment != before.project.garment || doc.project.training != before.project.training || doc.project.material != before.project.material {
             doc.model = nil; doc.evaluation = nil; showNeural = false
+        } else if doc.project.sequences != before.project.sequences || doc.project.shapes != before.project.shapes {
+            doc.evaluation = nil
         }
-        doc.isEdited = true; current = doc
+        doc.isEdited = true; doc.revision += 1; current = doc
+        evaluateCurrent()
+        guard let undo else { return }
+        let now = Date()
+        if let key = coalesce, let c = coalescing, c.key == key, c.document == doc.id, now.timeIntervalSince(c.at) < 1, undo.canUndo {
+            coalescing = (key, doc.id, now)      // the registration already made holds the state before the drag
+            return
+        }
+        coalescing = coalesce.map { ($0, doc.id, now) }
+        register(before, for: doc.id, undo: undo, action: action ?? String(localized: "Edit"))
+    }
+
+    private func register(_ snapshot: EditSnapshot, for id: StudioDocument.ID, undo: UndoManager, action: String) {
+        let box = UndoBox(undo)
+        undo.registerUndo(withTarget: self) { studio in
+            MainActor.assumeIsolated { studio.restore(snapshot, in: id, undo: box.manager, action: action) }
+        }
+        undo.setActionName(action)
+    }
+
+    /// Puts a document back to a snapshot and registers the inverse, so undo and redo alternate.
+    private func restore(_ snapshot: EditSnapshot, in id: StudioDocument.ID, undo: UndoManager?, action: String) {
+        guard let i = documents.firstIndex(where: { $0.id == id }) else { return }
+        guard !(isTraining && trainingDocument == id) else { errorMessage = String(localized: "Stop training before undoing changes to this project."); return }
+        coalescing = nil
+        let inverse = EditSnapshot(project: documents[i].project, model: documents[i].model, evaluation: documents[i].evaluation)
+        documents[i].project = snapshot.project; documents[i].model = snapshot.model; documents[i].evaluation = snapshot.evaluation
+        documents[i].isEdited = true; documents[i].revision += 1
+        if selection == id {
+            if snapshot.model == nil { showNeural = false }
+            if !snapshot.project.sequences.indices.contains(sequenceIndex) { sequenceIndex = 0; frame = 0 }
+            evaluateCurrent()
+        }
+        if let undo { register(inverse, for: id, undo: undo, action: action) }
     }
 
     func clearRecents() { recents = []; UserDefaults.standard.removeObject(forKey: Self.recentsKey) }
@@ -275,51 +382,39 @@ final class StudioModel {
         frame = (frame + 1) % doc.project.sequences[sequenceIndex].frameCount
     }
 
-    // MARK: Training
-
-    var etaSeconds: Double? {
-        guard let p = progress, p.stepsPerSecond > 0, let doc = documents.first(where: { $0.id == trainingDocument }) else { return nil }
-        let remaining = (p.phaseSteps - p.step) + (p.phase == .statics ? doc.project.training.dynamicSteps : 0)
-        return Double(max(remaining, 0)) / Double(p.stepsPerSecond)
+    /// Moves the playhead by `delta` frames, wrapping, and pauses.
+    func step(by delta: Int) {
+        guard let doc = current, let seq = doc.project.sequences[safe: sequenceIndex] else { return }
+        isPlaying = false
+        frame = ((frame + delta) % seq.frameCount + seq.frameCount) % seq.frameCount
     }
 
-    func startTraining() {
-        guard !isTraining, let doc = current else { return }
-        isTraining = true; trainingDocument = doc.id; history = []; progress = nil; errorMessage = nil; trainingStarted = .now
-        let stop = StopBox(); stopRequested = stop
-        let project = doc.project, id = doc.id
-        Task.detached(priority: .userInitiated) {
-            do {
-                let trainer = try NeuralClothTrainer(project: project)
-                let model = try trainer.train(reportInterval: 25, progress: { p in
-                    Task { @MainActor in self.record(p, project: project) }
-                }, shouldContinue: { !stop.isStopped })
-                await MainActor.run {
-                    if let i = self.documents.firstIndex(where: { $0.id == id }) {
-                        self.documents[i].model = model; self.documents[i].evaluation = nil; self.documents[i].isEdited = true
-                    }
-                    self.isTraining = false; self.trainingDocument = nil
-                    if self.selection == id { self.showNeural = true; self.evaluateCurrent() }
-                }
-            } catch {
-                await MainActor.run { self.errorMessage = "\(error)"; self.isTraining = false; self.trainingDocument = nil }
-            }
-        }
+    func selectSequence(_ index: Int) {
+        guard let doc = current, doc.project.sequences.indices.contains(index) else { return }
+        sequenceIndex = index; frame = 0
     }
 
-    func stopTraining() { stopRequested.stop() }
-
-    private func record(_ p: TrainingProgress, project: ClothProject) {
-        progress = p
-        let offset = p.phase == .dynamics ? project.training.staticSteps : 0
-        for (term, value) in [("Total", p.loss), ("Membrane", p.membrane), ("Bending", p.bending), ("Collision", p.collision), ("Inertia", p.inertia)] {
-            history.append(LossSample(step: offset + p.step, phase: p.phase, term: term, value: Double(value)))
-        }
+    func cycleSequence(by delta: Int) {
+        guard let n = current?.project.sequences.count, n > 0 else { return }
+        selectSequence(((sequenceIndex + delta) % n + n) % n)
     }
+
+    /// Shows one frame of one body: used by the qualification panel and the energy timeline.
+    func jump(sequence: Int, frame: Int, shape: Int?) {
+        guard let doc = current, let seq = doc.project.sequences[safe: sequence] else { return }
+        isPlaying = false
+        sequenceIndex = sequence
+        self.frame = min(max(frame, 0), seq.frameCount - 1)
+        shapeIndex = shape.flatMap { doc.project.shapes.indices.contains($0) ? $0 : nil }
+    }
+
+    // MARK: Evaluation
 
     /// Energy of the trained garment against plain skinning, computed in the background.
     func evaluateCurrent() {
         guard let doc = current, let model = doc.model, doc.evaluation == nil, !isEvaluating else { return }
+        // A finished Train job measures its own result and hands it to the document.
+        guard !jobs.contains(where: { $0.appliesToDocument && $0.documentID == doc.id && $0.awaitingEvaluation }) else { return }
         isEvaluating = true
         let id = doc.id, project = doc.project
         Task {
@@ -337,16 +432,50 @@ final class StopBox: @unchecked Sendable {
     func stop() { lock.withLock { stopped = true } }
 }
 
+/// Carries the window's undo manager into an undo handler (only ever touched on the main actor).
+private final class UndoBox: @unchecked Sendable {
+    weak var manager: UndoManager?
+    init(_ manager: UndoManager) { self.manager = manager }
+}
+
+extension ClothProject {
+    /// The project as worn by one body: nil is its own body, otherwise `shapes[shape]` (the library's
+    /// `variants`, computed for that one shape only).
+    func variant(_ shape: Int?) -> ClothProject {
+        guard let shape, shapes.indices.contains(shape) else { var base = self; base.shapes = []; return base }
+        var one = self; one.shapes = [shapes[shape]]
+        return one.variants[1]
+    }
+}
+
 /// CPU pose evaluation for the viewport (body, skinned garment and neural garment).
 struct PosedFrame {
     var body: [SIMD3<Float>], garment: [SIMD3<Float>]
-    static func evaluate(_ doc: StudioDocument, sequence: Int, frame: Int, neural: Bool, state: inout [Float]) -> PosedFrame {
-        let p = doc.project, seq = p.sequences[sequence]
+
+    /// Network input for one frame, built as `ClothEvaluation` builds it: driver rotations and root motion,
+    /// gravity for v2+ models (the sequence's override or the material's), then shape features for models
+    /// with shape inputs. Nil when the project lacks a joint the model needs.
+    static func features(_ project: ClothProject, sequence: Int, frame: Int, model: NeuralClothModel) -> [Float]? {
+        let seq = project.sequences[sequence], names = project.skeleton.names
+        let drivers = model.header.driverJoints.compactMap { names.firstIndex(of: $0) }
+        guard drivers.count == model.header.driverJoints.count else { return nil }
+        let gravity = model.header.hasProvenance ? (seq.gravity ?? project.material.gravity) : nil
+        var input = Kinematics.features(skeleton: project.skeleton, sequence: seq, frame: frame, drivers: drivers, gravity: gravity)
+        if model.header.shapeSize > 0 {
+            let joints = (model.header.shapeJoints ?? []).compactMap { names.firstIndex(of: $0) }
+            guard joints.count == model.header.shapeJoints?.count else { return nil }
+            input += Kinematics.shapeFeatures(skeleton: project.skeleton, body: project.body, joints: joints)
+        }
+        return input.count == model.header.featureSize ? input : nil
+    }
+
+    /// `shape` previews one of the project's body shapes (pass `StudioModel.previewShape`); nil is the base body.
+    static func evaluate(_ doc: StudioDocument, sequence: Int, frame: Int, neural: Bool, shape: Int? = nil, state: inout [Float]) -> PosedFrame {
+        let p = doc.project.variant(shape), seq = p.sequences[sequence]
         let matrices = Kinematics.skinningMatrices(skeleton: p.skeleton, model: Kinematics.modelTransforms(skeleton: p.skeleton, sequence: seq, frame: frame))
         var garmentRest = p.garment.vertices
-        if neural, let model = doc.model {
-            let drivers = model.header.driverJoints.compactMap { p.skeleton.names.firstIndex(of: $0) }
-            let (w, next) = model.step(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: frame, drivers: drivers, gravity: model.header.schema == "neural-cloth-model/2" ? p.material.gravity : nil), state: state)
+        if neural, let model = doc.model, let input = features(p, sequence: sequence, frame: frame, model: model) {
+            let (w, next) = model.step(features: input, state: state)
             state = next
             garmentRest = zip(garmentRest, model.displacement(weights: w)).map { $0 + $1 }
         }
