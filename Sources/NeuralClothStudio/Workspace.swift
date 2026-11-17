@@ -8,13 +8,14 @@ struct Workspace: View {
     @Environment(StudioModel.self) private var studio
     @Environment(\.openWindow) private var openWindow
     @AppStorage("NCSTrainingPanelExpanded") private var panelExpanded = true
+    @State private var viewport = ViewportState()
 
     var body: some View {
         @Bindable var studio = studio
         let doc = studio.current
         ZStack {
             StudioBackdrop()
-            ClothViewport()
+            ClothViewport(state: viewport, showsControls: true)
                 .ignoresSafeArea()
             VStack(spacing: 14) {
                 if !studio.notes.isEmpty { NotesBanner() }
@@ -29,6 +30,7 @@ struct Workspace: View {
             .padding(18)
             if studio.isImporting { ProgressView("Building project…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20)) }
         }
+        .onChange(of: studio.previewShape, initial: true) { _, shape in viewport.shapeIndex = shape }
         .navigationTitle(doc?.project.name ?? "")
         .navigationSubtitle(subtitle(doc))
         .sheet(isPresented: $studio.showQualification) { QualificationSheet() }
@@ -68,6 +70,10 @@ struct Workspace: View {
                     Divider()
                     Button("Export glTF…") { OpenPanels.exportGLTF(studio) }
                     Button("Export Model…") { OpenPanels.exportModel(studio) }.disabled(doc?.model == nil)
+                    Divider()
+                    Button("Export Image…") { ViewportExportPanels.image(studio, viewport) }
+                    Button("Export Playback Clip…") { ViewportExportPanels.clip(studio, viewport, motion: .playback()) }
+                    Button("Export Turntable Clip…") { ViewportExportPanels.clip(studio, viewport, motion: .turntable()) }
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
                 .help("Save the project or export the result")
                 Button { studio.showQualification = true } label: { Label("Qualify", systemImage: "checkmark.shield") }
