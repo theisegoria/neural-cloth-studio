@@ -11,6 +11,8 @@ public struct TrainingProgress: Sendable, Codable, Equatable {
     public var loss: Float
     public var membrane: Float, bending: Float, gravity: Float, collision: Float, inertia: Float, pinning: Float
     public var stepsPerSecond: Double
+    /// Mean energy per frame of the held-out validation windows under this phase's loss (nil without validation sequences).
+    public var validation: Float? = nil
 }
 
 public enum NeuralClothTrainingError: Error, CustomStringConvertible {
@@ -381,8 +383,9 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                     let values = targets.map { read(out[$0]!)[0] }
                     guard values.allSatisfy(\.isFinite) else { throw NeuralClothTrainingError.nonFinite(step) }
                     let rate = Double(step - reported) / max(Date().timeIntervalSince(clock), 1e-9); clock = Date(); reported = step
-                    let p = TrainingProgress(phase: phase, step: step, phaseSteps: steps, loss: values[0], membrane: values[1], bending: values[2],
+                    var p = TrainingProgress(phase: phase, step: step, phaseSteps: steps, loss: values[0], membrane: values[1], bending: values[2],
                                              gravity: values[3], collision: values[4], inertia: values[5], pinning: values[6], stepsPerSecond: rate)
+                    p.validation = validationEnergy(loss)
                     reports.append(p)
                     progress(p)
                 }
@@ -391,6 +394,20 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         }
         try save()
         return try exportModel(includeDynamics: c.dynamicSteps > 0)
+    }
+
+    /// Fixed held-out windows (ids only: their inputs come from the dataset cache, not resident GPU buffers).
+    private lazy var validationSet = dataset.validationWindows(batch: B, window: T, count: Self.validationBatches)
+    static let validationBatches = 4
+
+    /// Mean of `loss` over the validation set, without updates.
+    private func validationEnergy(_ loss: MPSGraphTensor) -> Float? {
+        guard !validationSet.isEmpty else { return nil }
+        let total = validationSet.reduce(Float(0)) { sum, ids in
+            let batch = TrainingBatchPrefetch.Batch(ids: ids, frames: dataset.inputs(for: ids))
+            return sum + read(graph.run(with: queue, feeds: feeds(batch), targetTensors: [loss], targetOperations: nil)[loss]!)[0]
+        }
+        return total / Float(validationSet.count)
     }
 
     // MARK: Checkpoints

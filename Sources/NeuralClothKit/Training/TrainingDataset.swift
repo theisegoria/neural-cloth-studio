@@ -23,6 +23,8 @@ public final class TrainingDataset: @unchecked Sendable {
     public let variants: [ClothProject]
     public let rests: [ClothRest]
     public let shapeInputs: [[Float]]
+    /// Sequence indices that training batches draw from, and those held out for validation.
+    public let trainingSequences: [Int], validationSequences: [Int]
     /// Per variant: the body's contact topology (refit per frame, not rebuilt) and each garment vertex's nearest body
     /// triangle at rest, which seeds that vertex's posed query.
     let contactTopologies: [TriangleContactTopology]
@@ -37,6 +39,19 @@ public final class TrainingDataset: @unchecked Sendable {
     public init(project: ClothProject, cacheBytes: Int = 1 << 30) throws {
         try project.validate()
         self.project = project
+        let held = project.training.validationSequences ?? []
+        for name in held where !project.sequences.contains(where: { $0.name == name }) {
+            throw ClothProjectError.invalid("validation sequence \(name) is not in the project")
+        }
+        let validation = project.sequences.indices.filter { held.contains(project.sequences[$0].name) }
+        let training = project.sequences.indices.filter { !validation.contains($0) }
+        validationSequences = validation; trainingSequences = training
+        guard training.contains(where: { project.sequences[$0].frameCount >= project.training.window }) else {
+            throw ClothProjectError.invalid("no training sequence (outside the validation set) is as long as the training window")
+        }
+        guard validation.isEmpty || validation.contains(where: { project.sequences[$0].frameCount >= project.training.window }) else {
+            throw ClothProjectError.invalid("no validation sequence is as long as the training window")
+        }
         drivers = project.training.driverJoints.map { name in project.skeleton.names.firstIndex(of: name)! }
         featureSize = 6 * drivers.count + 9 + project.shapeInputSize
         variants = project.variants
@@ -54,10 +69,12 @@ public final class TrainingDataset: @unchecked Sendable {
         computeNormalisation()
     }
 
-    /// Per-feature mean and inverse standard deviation over every frame of every sequence.
+    /// Per-feature mean and inverse standard deviation over every frame of every training sequence (held-out ones
+    /// excluded, so validation measures poses the network has never been normalised on either).
     private func computeNormalisation() {
         var sum = [Double](repeating: 0, count: featureSize), sum2 = sum, n = 0.0
-        for (s, seq) in project.sequences.enumerated() {
+        for s in trainingSequences {
+            let seq = project.sequences[s]
             for f in 0..<seq.frameCount {
                 let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers, gravity: seq.gravity ?? project.material.gravity)
                 let motion = x.count
@@ -110,13 +127,26 @@ public final class TrainingDataset: @unchecked Sendable {
 
     /// A batch of windows: `batch` windows of `window` consecutive frames each (row-major frames).
     public func sampleWindows(batch: Int, window: Int) -> [FrameID] {
-        let eligible = project.sequences.enumerated().filter { $0.element.frameCount >= window }
+        Self.windows(from: trainingSequences, of: project, shapes: variants.count, batch: batch, window: window, random: &random)
+    }
+
+    /// A fixed validation set: `count` batches of windows from the held-out sequences, drawn from their own generator so
+    /// they are the same at every report and never disturb the training sampler. Empty without validation sequences.
+    public func validationWindows(batch: Int, window: Int, count: Int) -> [[FrameID]] {
+        guard !validationSequences.isEmpty else { return [] }
+        var generator = SplitMix64(seed: project.training.seed ^ 0x5641_4C49_4441_5445)
+        return (0..<count).map { _ in Self.windows(from: validationSequences, of: project, shapes: variants.count, batch: batch, window: window, random: &generator) }
+    }
+
+    private static func windows(from sequences: [Int], of project: ClothProject, shapes: Int, batch: Int, window: Int,
+                                random: inout SplitMix64) -> [FrameID] {
+        let eligible = sequences.filter { project.sequences[$0].frameCount >= window }
         precondition(!eligible.isEmpty, "no sequence is as long as the training window")
         var ids: [FrameID] = []; ids.reserveCapacity(batch * window)
         for _ in 0..<batch {
-            let (s, seq) = eligible[Int(random.next() % UInt64(eligible.count))]
+            let s = eligible[Int(random.next() % UInt64(eligible.count))], seq = project.sequences[s]
             let start = Int(random.next() % UInt64(seq.frameCount - window + 1))
-            let shape = variants.count > 1 ? Int(random.next() % UInt64(variants.count)) : 0
+            let shape = shapes > 1 ? Int(random.next() % UInt64(shapes)) : 0
             for t in 0..<window { ids.append(FrameID(sequence: s, frame: start + t, shape: shape)) }
         }
         return ids
