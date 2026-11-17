@@ -18,7 +18,7 @@ struct ContentView: View {
         .sheet(item: $studio.pendingImport) { pending in ImportSheet(pending: pending) }
         .alert("Neural Cloth Studio", isPresented: Binding(get: { studio.errorMessage != nil }, set: { if !$0 { studio.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
-        } message: { Text(studio.errorMessage ?? "") }
+        } message: { Text(verbatim: studio.errorMessage ?? "") }
         .dropDestination(for: URL.self) { urls, _ in
             urls.forEach(studio.open)
             return !urls.isEmpty
@@ -78,13 +78,14 @@ struct Sidebar: View {
                             .tag(doc.id)
                             .contextMenu {
                                 Button("Close Project", role: .destructive) { studio.close(doc.id) }
+                                Button("Add to Training Queue") { studio.enqueue(doc.id, overrides: .init()) }
                             }
                     }
                 }
             }
             Section("Samples") {
-                SampleRow(title: "Demo Sleeve", detail: "Two-bone arm · pre-trained", symbol: "hand.wave") { studio.addDemo() }
-                SampleRow(title: "Sample Shirt", detail: "Mannequin in a T-shirt · 2 motions", symbol: "tshirt") { studio.openSampleShirt() }
+                SampleRow(title: String(localized: "Demo Sleeve"), detail: String(localized: "Two-bone arm · pre-trained"), symbol: "hand.wave") { studio.addDemo() }
+                SampleRow(title: String(localized: "Sample Shirt"), detail: String(localized: "Mannequin in a T-shirt · 2 motions"), symbol: "tshirt") { studio.openSampleShirt() }
             }
             if !studio.recents.isEmpty {
                 Section("Recent") {
@@ -104,7 +105,8 @@ struct Sidebar: View {
                     .buttonStyle(.glassProminent)
                     Button { OpenPanels.open(studio) } label: { Image(systemName: "folder") }
                         .buttonStyle(.glass)
-                        .help("Open a project, scene or model")
+                        .help("Open a project, scene or model (⌘O)")
+                        .accessibilityLabel("Open")
                 }
                 .controlSize(.large)
             }
@@ -130,8 +132,10 @@ struct ProjectRow: View {
             .frame(width: 28)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
-                    Text(document.project.name).font(.headline).lineLimit(1)
-                    if document.isEdited { Circle().fill(.secondary).frame(width: 5, height: 5).help("Unsaved changes") }
+                    Text(verbatim: document.project.name).font(.headline).lineLimit(1)
+                    if document.isEdited {
+                        Circle().fill(.secondary).frame(width: 5, height: 5).help("Unsaved changes").accessibilityLabel("Unsaved changes")
+                    }
                 }
                 Text("\(document.project.garment.vertices.count.formatted()) vertices · \(status)")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -141,13 +145,12 @@ struct ProjectRow: View {
     }
 
     private var status: String {
-        if studio.isTraining && studio.trainingDocument == document.id { return "training" }
-        return document.model == nil ? "untrained" : "trained"
+        if studio.isTraining && studio.trainingDocument == document.id { return String(localized: "training") }
+        if studio.jobs.contains(where: { $0.documentID == document.id && $0.state == .waiting }) { return String(localized: "queued") }
+        return document.model == nil ? String(localized: "untrained") : String(localized: "trained")
     }
     private var trainingFraction: Double {
-        guard let p = studio.progress else { return 0 }
-        let t = document.project.training, total = Double(max(t.staticSteps + t.dynamicSteps, 1))
-        return (Double(p.step) + (p.phase == .dynamics ? Double(t.staticSteps) : 0)) / total
+        studio.jobs.first { $0.id == studio.runningJob }?.fraction ?? 0
     }
 }
 
@@ -159,8 +162,8 @@ struct SampleRow: View {
             HStack(spacing: 10) {
                 Image(systemName: symbol).font(.title3).foregroundStyle(.secondary).frame(width: 28)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).lineLimit(1)
-                    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(verbatim: title).lineLimit(1)
+                    Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
             }
@@ -202,9 +205,9 @@ struct WelcomeView: View {
                     .frame(maxWidth: 820)
 
                     HStack(spacing: 14) {
-                        SampleCard(title: "Demo Sleeve", detail: "A two-bone arm in a loose sleeve. Pre-trained, so you can compare at once.",
+                        SampleCard(id: "Demo Sleeve", title: "Demo Sleeve", detail: "A two-bone arm in a loose sleeve. Pre-trained, so you can compare at once.",
                                    symbol: "hand.wave") { studio.addDemo() }
-                        SampleCard(title: "Sample Shirt", detail: "A mannequin in a T-shirt with two motions, imported from glTF.",
+                        SampleCard(id: "Sample Shirt", title: "Sample Shirt", detail: "A mannequin in a T-shirt with two motions, imported from glTF.",
                                    symbol: "tshirt") { studio.openSampleShirt() }
                     }
                     .frame(maxWidth: 820)
@@ -259,13 +262,13 @@ struct DropZone: View {
 }
 
 struct Step: View {
-    let number: Int, title: String, detail: String, symbol: String
+    let number: Int, title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Image(systemName: symbol).font(.title2).foregroundStyle(.tint)
                 Spacer()
-                Text("\(number)").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.5))
+                Text(verbatim: "\(number)").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.5))
             }
             Text(title).font(.headline).foregroundStyle(.white)
             Text(detail).font(.callout).foregroundStyle(.white.opacity(0.66)).fixedSize(horizontal: false, vertical: true)
@@ -278,7 +281,9 @@ struct Step: View {
 }
 
 struct SampleCard: View {
-    let title: String, detail: String, symbol: String
+    /// Stable, unlocalized name for UI tests.
+    let id: String
+    let title: LocalizedStringKey, detail: LocalizedStringKey, symbol: String
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -297,7 +302,7 @@ struct SampleCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
-        .accessibilityIdentifier("sample-card-\(title)")
+        .accessibilityIdentifier("sample-card-\(id)")
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
     }
 }
@@ -309,13 +314,13 @@ struct SampleCard: View {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true; panel.canChooseFiles = true; panel.allowsMultipleSelection = true
         panel.treatsFilePackagesAsDirectories = false
-        panel.message = "Choose a .nclothproject, a .glb or .gltf scene, or a .nclothmodel"
+        panel.message = String(localized: "Choose a .nclothproject, a .glb or .gltf scene, or a .nclothmodel")
         if panel.runModal() == .OK { panel.urls.forEach(studio.open) }
     }
     static func importScene(_ studio: StudioModel) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ["glb", "gltf"].compactMap { UTType(filenameExtension: $0) }
-        panel.message = "Choose a glTF scene with a skinned body, a garment and animation"
+        panel.message = String(localized: "Choose a glTF scene with a skinned body, a garment and animation")
         if panel.runModal() == .OK, let url = panel.url { studio.beginImport(url) }
     }
     static func importModel(_ studio: StudioModel) {
@@ -327,23 +332,23 @@ struct SampleCard: View {
         if !forceNew, doc.url != nil { studio.save(); return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(doc.project.name).\(ClothProjectFormat.fileExtension)"
-        panel.message = "Projects are folders holding the meshes, motion and any trained model"
+        panel.message = String(localized: "Projects are folders holding the meshes, motion and any trained model")
         if panel.runModal() == .OK, var url = panel.url {
             if url.pathExtension != ClothProjectFormat.fileExtension { url.appendPathExtension(ClothProjectFormat.fileExtension) }
             studio.save(to: url)
         }
     }
     static func exportModel(_ studio: StudioModel) {
-        let panel = NSSavePanel(); panel.nameFieldStringValue = "\(studio.current?.project.name ?? "garment").nclothmodel"
+        let panel = NSSavePanel(); panel.nameFieldStringValue = "\(studio.current?.project.name ?? String(localized: "garment")).nclothmodel"
         if panel.runModal() == .OK, let url = panel.url { studio.exportModel(to: url) }
     }
     static func exportGLTF(_ studio: StudioModel) {
         guard let doc = studio.current else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "\(doc.project.name)\(doc.model == nil ? "" : " (neural)").glb"
+        panel.nameFieldStringValue = doc.model == nil ? "\(doc.project.name).glb" : String(localized: "\(doc.project.name) (neural).glb")
         panel.allowedContentTypes = [UTType(filenameExtension: "glb") ?? .data]
-        panel.message = doc.model == nil ? "The rig, body and garment with their animations"
-            : "The rig, body and garment, with the trained cloth baked as morph targets"
+        panel.message = doc.model == nil ? String(localized: "The rig, body and garment with their animations")
+            : String(localized: "The rig, body and garment, with the trained cloth baked as morph targets")
         if panel.runModal() == .OK, let url = panel.url { studio.exportGLTF(to: url, baked: doc.model != nil) }
     }
 }
