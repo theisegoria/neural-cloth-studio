@@ -43,6 +43,7 @@ struct ClothViewport: View {
             } update: { _ in
                 if let inputs = ViewportInputs(studio) { scene.update(inputs, state: state) }
             }
+            .accessibilityLabel("Garment viewport")
             .gesture(drag(state, size: geo.size))
             .simultaneousGesture(magnify(state))
             .onContinuousHover(coordinateSpace: .local) { phase in
@@ -68,7 +69,6 @@ struct ClothViewport: View {
         .overlay(alignment: .topTrailing) {
             if showsControls { ViewportControls(state: state).padding(18) }
         }
-        .accessibilityLabel("Garment viewport")
     }
 
     private static func size(_ s: CGSize) -> SIMD2<Float> { SIMD2(Float(s.width), Float(s.height)) }
@@ -263,6 +263,7 @@ final class ViewportScene {
         heatMaterial.faceCulling = .none
         heat = heatMaterial
         var pins = cloth
+        pins.sheen = nil
         if let t = Self.pinTextures() {
             pins.baseColor = .init(tint: .white, texture: .init(t.base))
             pins.emissiveColor = .init(color: .white, texture: .init(t.emissive))
@@ -296,7 +297,7 @@ final class ViewportScene {
     func update(_ inputs: ViewportInputs, state: ViewportState, camera override: OrbitCamera? = nil, showCursor: Bool = true) {
         let doc = inputs.document
         guard doc.project.sequences.indices.contains(inputs.sequence) else { return }
-        if doc.id != documentID { rebuild(doc) }
+        if doc.id != documentID { rebuild(doc); state.frameAll() }
         let shape = state.shapeIndex.flatMap { doc.project.shapes.indices.contains($0) ? $0 : nil }
         let (figure, figureChanged) = body(for: doc, shape: shape)
         let neural = inputs.neural && doc.model != nil
@@ -674,7 +675,7 @@ final class ViewportScene {
             }
         }
         guard let image = makeImage(pixels, width: w, height: 4) else { return nil }
-        return try? TextureResource(image: image, options: .init(semantic: .color))
+        return try? TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
     }
 
     private static func makeImage(_ pixels: [UInt8], width: Int, height: Int) -> CGImage? {

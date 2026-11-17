@@ -15,10 +15,14 @@ struct Workspace: View {
         let doc = studio.current
         ZStack {
             StudioBackdrop()
-            ClothViewport(state: viewport, showsControls: true)
+            ClothViewport(state: viewport)
                 .ignoresSafeArea()
             VStack(spacing: 14) {
-                if !studio.notes.isEmpty { NotesBanner() }
+                HStack(alignment: .top) {
+                    if !studio.notes.isEmpty { NotesBanner() }
+                    Spacer(minLength: 12)
+                    ViewportControls(state: viewport)
+                }
                 Spacer(minLength: 0)
                 HStack(alignment: .bottom, spacing: 14) {
                     TrainingPanel(expanded: $panelExpanded)
@@ -31,6 +35,7 @@ struct Workspace: View {
             if studio.isImporting { ProgressView("Building project…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20)) }
         }
         .onChange(of: studio.previewShape, initial: true) { _, shape in viewport.shapeIndex = shape }
+        .task { await scriptedSnapshot() }
         .navigationTitle(doc?.project.name ?? "")
         .navigationSubtitle(subtitle(doc))
         .sheet(isPresented: $studio.showQualification) { QualificationSheet() }
@@ -84,6 +89,20 @@ struct Workspace: View {
             }
         }
         .task(id: studio.selection) { await playLoop() }
+    }
+
+    /// Scripted offscreen snapshot for review without bringing the window forward:
+    ///   -NCSSnapshot /path/out.png [-NCSSnapshotDelay 4] [-NCSSnapshotCompare ghost|sideBySide]
+    ///   [-NCSSnapshotDisplay wireframe|shadedWireframe] [-NCSSnapshotPreset front|back|left|right|threeQuarter|top]
+    private func scriptedSnapshot() async {
+        let d = UserDefaults.standard
+        guard let path = d.string(forKey: "NCSSnapshot") else { return }
+        if let c = d.string(forKey: "NCSSnapshotCompare") { viewport.compare = ViewportState.CompareMode(rawValue: c) ?? .off }
+        if let m = d.string(forKey: "NCSSnapshotDisplay") { viewport.display = ViewportState.GarmentDisplay(rawValue: m) ?? .shaded }
+        if let p = d.string(forKey: "NCSSnapshotPreset"), let preset = ViewportState.CameraPreset(rawValue: p) { viewport.apply(preset) }
+        try? await Task.sleep(for: .seconds(max(d.double(forKey: "NCSSnapshotDelay"), 4)))
+        do { try await ViewportCapture.savePNG(studio: studio, state: viewport, to: URL(fileURLWithPath: path), width: 1600, height: 1000) }
+        catch { studio.errorMessage = "Snapshot failed: \(error)" }
     }
 
     private func subtitle(_ doc: StudioDocument?) -> String {
