@@ -109,10 +109,11 @@ public final class NeuralClothTrainer: @unchecked Sendable {
 
     // MARK: Graph construction
 
-    private var random = SplitMix64(seed: 0)
-    private func parameter(_ name: String, _ shape: [Int], scale: Float) -> Parameter {
-        let count = shape.reduce(1, *)
-        let values = (0..<count).map { _ in scale == 0 ? 0 : random.normal() * scale }
+    /// The step-0 network (NeuralClothDryRun.swift), drawn once in this trainer's creation order.
+    private var initial: NeuralClothInitialParameters!
+    private func parameter(_ name: String, _ shape: [Int]) -> Parameter {
+        let values = initial.values(name)
+        precondition(values.count == shape.reduce(1, *), "initial \(name) has the wrong size")
         return variable(name, values, shape)
     }
     private func variable(_ name: String, _ values: [Float], _ shape: [Int]) -> Parameter {
@@ -163,26 +164,25 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     }
 
     private func build() {
-        random = SplitMix64(seed: project.training.seed)
+        initial = NeuralClothInitialParameters(training: project.training, featureSize: F, vertices: V)
         restTensors = makeRestTensors()
         let c = project.training
         // Static MLP (He init) and basis (small; starts at the skinned garment).
         var inputs = F
         for (i, h) in (c.staticHidden + [K]).enumerated() {
-            staticParameters.append(parameter("static\(i).W", [inputs, h], scale: (2 / Float(inputs)).squareRoot()))
-            staticParameters.append(parameter("static\(i).b", [h], scale: 0))
+            staticParameters.append(parameter("static\(i).W", [inputs, h]))
+            staticParameters.append(parameter("static\(i).b", [h]))
             inputs = h
         }
-        basis = parameter("basis", [K, 3 * V], scale: 1e-4)
+        basis = parameter("basis", [K, 3 * V])
         // GRU (Glorot-like init) and its output head (zero: dynamics start at w_d = 0).
-        let g = (1 / Float(F + H)).squareRoot()
         for gate in ["z", "r", "n"] {
-            dynamicParameters.append(parameter("gru.W\(gate)", [F, H], scale: g))
-            dynamicParameters.append(parameter("gru.b\(gate)", [H], scale: 0))
-            dynamicParameters.append(parameter("gru.U\(gate)", [H, H], scale: g))
+            dynamicParameters.append(parameter("gru.W\(gate)", [F, H]))
+            dynamicParameters.append(parameter("gru.b\(gate)", [H]))
+            dynamicParameters.append(parameter("gru.U\(gate)", [H, H]))
         }
-        dynamicParameters.append(parameter("head.W", [H, K], scale: 0))
-        dynamicParameters.append(parameter("head.b", [K], scale: 0))
+        dynamicParameters.append(parameter("head.W", [H, K]))
+        dynamicParameters.append(parameter("head.b", [K]))
 
         // Static branch on all N frames.
         let flat = graph.reshape(features, shape: [N, F].ns, name: nil)
@@ -453,35 +453,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
 
     /// Current parameters as a model (graph [in, out] matrices transposed to row-major [out x in]).
     public func exportModel(includeDynamics: Bool) throws -> NeuralClothModel {
-        let tensors = staticParameters.map(\.value) + [basis.value] + dynamicParameters.map(\.value)
-        let out = graph.run(with: queue, feeds: [:], targetTensors: tensors, targetOperations: nil)
-        func values(_ p: Parameter) -> [Float] { read(out[p.value]!) }
-        func layer(_ w: Parameter, _ b: Parameter?) -> DenseLayer {
-            let (inputs, outputs) = (w.shape[0], w.shape[1]), raw = values(w)
-            var rowMajor = [Float](repeating: 0, count: inputs * outputs)
-            for i in 0..<inputs { for o in 0..<outputs { rowMajor[o * inputs + i] = raw[i * outputs + o] } }
-            return DenseLayer(inputs: inputs, outputs: outputs, weights: rowMajor, bias: b.map(values) ?? [Float](repeating: 0, count: outputs))
-        }
-        let c = project.training
-        let staticLayers = (0..<(c.staticHidden.count + 1)).map { layer(staticParameters[2 * $0], staticParameters[2 * $0 + 1]) }
-        var gru: GRUCell?, head: DenseLayer?
-        if includeDynamics {
-            func p(_ name: String) -> Parameter { dynamicParameters.first { $0.name == name }! }
-            gru = GRUCell(inputs: F, hidden: H, wz: layer(p("gru.Wz"), p("gru.bz")), wr: layer(p("gru.Wr"), p("gru.br")), wn: layer(p("gru.Wn"), p("gru.bn")),
-                          uz: layer(p("gru.Uz"), nil), ur: layer(p("gru.Ur"), nil), un: layer(p("gru.Un"), nil))
-            head = layer(p("head.W"), p("head.b"))
-        }
-        var header = NeuralClothModelHeader(name: project.name, garmentVertices: V, basisSize: K, driverJoints: c.driverJoints, featureSize: F,
-                                            featureMean: dataset.featureMean, featureScale: dataset.featureScale, staticHidden: c.staticHidden,
-                                            dynamicHidden: H, framesPerSecond: 1 / timeStep, hasDynamics: includeDynamics)
-        header.schema = NeuralClothModel.schema
-        header.shapeJoints = c.shapeJoints ?? []
-        header.shapeSpaceSHA256 = ClothProvenance.shapes(project)
-        header.featureRootJoint = project.skeleton.names[0]
-        header.topologyIdentity = ClothProvenance.topology(project.garment)
-        header.materialSHA256 = try ClothProvenance.digest(project.material)
-        header.trainingSHA256 = try ClothProvenance.training(project)
-        let model = NeuralClothModel(header: header, staticLayers: staticLayers, gru: gru, dynamicOutput: head, basis: values(basis))
+        let parameters = staticParameters + [basis!] + dynamicParameters
+        let out = graph.run(with: queue, feeds: [:], targetTensors: parameters.map(\.value), targetOperations: nil)
+        var values: [String: [Float]] = [:]
+        for p in parameters { values[p.name] = read(out[p.value]!) }
+        // The same assembly and provenance a dry run writes for the step-0 network (NeuralClothDryRun.swift).
+        let model = try NeuralClothModel.assemble(project: project, featureSize: F, featureMean: dataset.featureMean, featureScale: dataset.featureScale,
+                                                  includeDynamics: includeDynamics) { values[$0]! }
         return model.conditioned(peaks: dataset.peakWeights(of: model))
     }
 }

@@ -61,6 +61,14 @@ neural-cloth evaluate Shirt.nclothproject Shirt.nclothmodel  # energy per frame 
 neural-cloth export-gltf Shirt.nclothproject Shirt.nclothmodel -o Shirt-neural.glb
 ```
 
+Before a long run, `neural-cloth train Shirt.nclothproject -o Shirt.step0.nclothmodel --dry-run 4` checks the project
+without the GPU. It builds the training dataset and prepares four real batches through the trainer's own input path. It
+measures the energy of the skinned garment and of the untrained step-0 network on those frames, and reports the time per
+batch, the bytes fed to the GPU per step and the parameter count. Then it writes the step-0 network in the trained model
+format, with the project's provenance, so an engine's import can be tested before training. The model is untrained, and
+its name says so. Long runs take `--checkpoint FILE --checkpoint-interval N`, and `--resume FILE` continues one after
+Ctrl-C or a crash.
+
 ## Using a trained model in an engine
 Each frame:
 1. Build the feature vector: the 6D rotation (the first two columns of the rotation matrix) of each driver joint,

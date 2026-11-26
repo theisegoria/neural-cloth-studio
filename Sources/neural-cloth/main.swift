@@ -8,6 +8,7 @@ import simd
 //   neural-cloth train <project> -o <model.nclothmodel>    train (Ctrl-C stops and saves)
 //       [--static-steps N] [--dynamic-steps N] [--batch N] [--window N] [--lr X] [--basis K] [--report N]
 //       [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
+//       [--dry-run N]  CPU only: prepare N real batches, measure their energy, write the untrained step-0 network
 //   neural-cloth evaluate <project> <model>                energy of the trained garment vs plain skinning
 //   neural-cloth scene <scene.glb>                         list a glTF file's meshes and animations
 //   neural-cloth import <scene.glb> -o <out.nclothproject> build a project from a glTF scene
@@ -24,6 +25,7 @@ usage: neural-cloth demo <out.nclothproject> [--shapes N]
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
                           [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
+                          [--dry-run N]   (no GPU: N batches through the CPU input path, step-0 model written to -o)
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
        neural-cloth migrate <model.nclothmodel> -o <out.nclothmodel> [--shape-joints a,b,c]
        neural-cloth scene <scene.glb|scene.gltf>
@@ -140,6 +142,16 @@ func run() throws {
         if let names = args.options["--validate"] { project.training.validationSequences = names.split(separator: ",").map(String.init) }
         try project.validate()
         inspect(project)
+        if let batches = try args.int("--dry-run") {
+            // Everything but the GPU optimisation: MPSGraph runs only on a Metal device, so this proves the project
+            // loads, its training inputs step and its model exports, without touching the GPU.
+            let (report, model) = try NeuralClothDryRun.run(project: project, batches: batches)
+            try model.encoded().write(to: url(output), options: .atomic)
+            let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            print(String(decoding: try encoder.encode(report), as: UTF8.self))
+            print("wrote \(output): the UNTRAINED step-0 network, in the trained model format")
+            return
+        }
         let stop = StopFlag()
         signal(SIGINT, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
