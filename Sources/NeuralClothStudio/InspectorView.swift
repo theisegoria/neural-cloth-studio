@@ -45,9 +45,14 @@ struct InspectorView: View {
         } header: {
             Text("Garment")
         } footer: {
-            Button { studio.showQualification = true } label: { Label("Qualify Inputs…", systemImage: "checkmark.shield") }
-                .buttonStyle(.link)
-                .help("Check that the skinned garment clears the body in every frame of every motion and body shape")
+            HStack(spacing: Theme.Space.medium) {
+                Button { studio.checkGarment() } label: { Label("Check Garment…", systemImage: "stethoscope") }
+                    .help("Check the project before training: winding, scale, placement and a CPU dry run")
+                Button { studio.showQualification = true } label: { Label("Qualify Inputs…", systemImage: "checkmark.shield") }
+                    .help("Check that the skinned garment clears the body in every frame of every motion and body shape")
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.tint)
         }
     }
 
@@ -116,14 +121,15 @@ struct InspectorView: View {
                 ForEach(FabricPreset.allCases) { Text(verbatim: $0.title).tag(Optional($0)) }
                 if FabricPreset.matching(m) == nil { Text("Custom").tag(FabricPreset?.none) }
             }
+            let d = ClothMaterial()
             slider("Areal density", action: String(localized: "Change Areal Density"), key: "density", value: m.arealDensity, in: 0.05...1.0,
-                   format: "%.2f kg/m²") { $0.material.arealDensity = $1 }
+                   default: d.arealDensity, display: { "\($0.formatted(.number.precision(.fractionLength(2)))) kg/m²" }) { $0.material.arealDensity = $1 }
             slider("Stretch stiffness", action: String(localized: "Change Stretch Stiffness"), key: "stretch", value: m.stretchStiffness, in: 200...20_000,
-                   format: "%.0f N/m", logarithmic: true) { $0.material.stretchStiffness = $1 }
+                   default: d.stretchStiffness, display: { "\($0.formatted(.number.precision(.fractionLength(0)))) N/m" }, logarithmic: true) { $0.material.stretchStiffness = $1 }
             slider("Bending stiffness", action: String(localized: "Change Bending Stiffness"), key: "bending", value: m.bendingStiffness * 1e5, in: 0.1...50,
-                   format: "%.2g ×10⁻⁵ N·m", logarithmic: true) { $0.material.bendingStiffness = $1 / 1e5 }
+                   default: d.bendingStiffness * 1e5, display: { "\($0.formatted(.number.precision(.significantDigits(2)))) ×10⁻⁵ N·m" }, logarithmic: true) { $0.material.bendingStiffness = $1 / 1e5 }
             slider("Collision margin", action: String(localized: "Change Collision Margin"), key: "margin", value: m.collisionMargin * 1000, in: 0.5...10,
-                   format: "%.1f mm") { $0.material.collisionMargin = $1 / 1000 }
+                   default: d.collisionMargin * 1000, display: { "\($0.formatted(.number.precision(.fractionLength(1)))) mm" }) { $0.material.collisionMargin = $1 / 1000 }
         } header: {
             Text("Fabric")
         } footer: {
@@ -214,18 +220,32 @@ struct InspectorView: View {
 
     // MARK: Controls
 
-    private func slider(_ title: LocalizedStringKey, action: String, key: String, value: Float, in range: ClosedRange<Float>, format: String,
+    /// A labelled slider with its value (FormatStyle, units) and, when the value differs from the default, a reset.
+    private func slider(_ title: LocalizedStringKey, action: String, key: String, value: Float, in range: ClosedRange<Float>,
+                        default defaultValue: Float? = nil, display: @escaping (Float) -> String,
                         logarithmic: Bool = false, set: @escaping (inout ClothProject, Float) -> Void) -> some View {
         let toSlider: (Float) -> Double = { logarithmic ? Double(log(max($0, range.lowerBound))) : Double($0) }
         let fromSlider: (Double) -> Float = { logarithmic ? Float(exp($0)) : Float($0) }
-        return VStack(alignment: .leading, spacing: 2) {
-            LabeledContent(title) { Text(verbatim: String(format: format, value)).monospacedDigit() }
+        let changed = defaultValue.map { abs($0 - value) > max(abs($0), 1e-9) * 1e-4 } ?? false
+        return VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+            LabeledContent(title) {
+                HStack(spacing: Theme.Space.tight) {
+                    Text(verbatim: display(value)).monospacedDigit()
+                    if changed, let defaultValue {
+                        Button { edit(action) { set(&$0, defaultValue) } } label: { Image(systemName: "arrow.uturn.backward.circle.fill") }
+                            .buttonStyle(.borderless)
+                            .foregroundStyle(.secondary)
+                            .help(Text("Reset to \(display(defaultValue))"))
+                            .accessibilityLabel(Text("Reset \(Text(title))"))
+                    }
+                }
+            }
             Slider(value: Binding(get: { toSlider(value) }, set: { v in
                 MainActor.assumeIsolated { edit(action, coalesce: key) { set(&$0, fromSlider(v)) } }
             }), in: toSlider(range.lowerBound)...toSlider(range.upperBound))
                 .labelsHidden()
                 .accessibilityLabel(title)
-                .accessibilityValue(Text(verbatim: String(format: format, value)))
+                .accessibilityValue(Text(verbatim: display(value)))
         }
     }
 

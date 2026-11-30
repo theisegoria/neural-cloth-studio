@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "": {
+      "shouldTranslate": false
+    },
     "%@ (neural).glb": {
       "localizations": {
         "ja": {
@@ -27,6 +30,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "学習中に %@ が変更されたため、新しいモデルはトレーニングキューに保持されます。"
+          }
+        }
+      }
+    },
+    "%@ couldn't be imported: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ couldn't be imported: %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ を読み込めませんでした: %2$@"
+          }
+        }
+      }
+    },
+    "%@ couldn't be opened: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ couldn't be opened: %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ を開けませんでした: %2$@"
+          }
+        }
+      }
+    },
+    "%@ couldn't be read: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ couldn't be read: %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ を読み取れませんでした: %2$@"
           }
         }
       }
@@ -71,6 +122,16 @@
         }
       }
     },
+    "%@ isn't where it was. It may have been moved, renamed or deleted; open it from its new place with File > Open.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ が元の場所にありません。移動、名前の変更、または削除された可能性があります。新しい場所から「ファイル」>「開く」で開いてください。"
+          }
+        }
+      }
+    },
     "%@ kg": {
       "localizations": {
         "ja": {
@@ -101,6 +162,22 @@
         }
       }
     },
+    "%@ motions · %@ frames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ motions · %2$@ frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ モーション · %2$@ フレーム"
+          }
+        }
+      }
+    },
     "%@ needs a second mesh for the garment.": {
       "localizations": {
         "ja": {
@@ -127,6 +204,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "%2$@ フレーム中 %1$@"
+          }
+        }
+      }
+    },
+    "%@ of %@ steps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ of %2$@ steps"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ ステップ中 %1$@"
+          }
+        }
+      }
+    },
+    "%@ of %@ steps · checkpoint saved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ of %2$@ steps · checkpoint saved"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%2$@ ステップ中 %1$@ · チェックポイント保存済み"
+          }
+        }
+      }
+    },
+    "%@ parameters · %lld inputs": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ parameters · %2$lld inputs"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ パラメータ · 入力 %2$lld"
           }
         }
       }
@@ -217,6 +342,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 頂点 · %@"
+          }
+        }
+      }
+    },
+    "%@ vertices · %@ triangles": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$@ vertices · %2$@ triangles"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 頂点 · %2$@ 三角形"
           }
         }
       }
@@ -321,6 +462,32 @@
         }
       }
     },
+    "%lld more in the queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キューにあと %lld 件"
+          }
+        }
+      }
+    },
+    "%lld more · %@ in all": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "%1$lld more · %2$@ in all"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あと %1$lld 件 · 全体で %2$@"
+          }
+        }
+      }
+    },
     "%lld of %lld": {
       "localizations": {
         "ja": {
@@ -337,6 +504,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%2$lld ジョイント中 %1$lld"
+          }
+        }
+      }
+    },
+    "%lld pinned": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 個を固定"
           }
         }
       }
@@ -401,12 +578,42 @@
         }
       }
     },
+    "About %@ left": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "残り約 %@"
+          }
+        }
+      }
+    },
+    "About %@ to go": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あと約 %@"
+          }
+        }
+      }
+    },
     "About Neural Cloth Studio": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Neural Cloth Studio について"
+          }
+        }
+      }
+    },
+    "Add": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加"
           }
         }
       }
@@ -467,6 +674,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "トレーニングジョブを追加（⌥⌘N）"
+          }
+        }
+      }
+    },
+    "Add or erase pins (hold Option to paint the other way)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピンを追加または消去（Option キーを押すと逆の操作）"
           }
         }
       }
@@ -551,6 +768,16 @@
         }
       }
     },
+    "Batch preparation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バッチ準備"
+          }
+        }
+      }
+    },
     "Bending": {
       "localizations": {
         "ja": {
@@ -611,6 +838,16 @@
         }
       }
     },
+    "Body Shape": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "体型"
+          }
+        }
+      }
+    },
     "Body collision": {
       "localizations": {
         "ja": {
@@ -641,6 +878,26 @@
         }
       }
     },
+    "Brush pins vertices under the cursor; Edge Loop pins a whole open edge (waistband, cuff, collar)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラシはカーソル下の頂点を固定し、エッジループは開いた縁全体（ウエスト、袖口、襟）を固定します"
+          }
+        }
+      }
+    },
+    "Brush radius": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラシの半径"
+          }
+        }
+      }
+    },
     "Building project…": {
       "localizations": {
         "ja": {
@@ -661,6 +918,26 @@
         }
       }
     },
+    "Camera": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラ"
+          }
+        }
+      }
+    },
+    "Camera views and framing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラの視点とフレーミング"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "ja": {
@@ -671,12 +948,32 @@
         }
       }
     },
+    "Cancel All": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてキャンセル"
+          }
+        }
+      }
+    },
     "Cancel Job": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "ジョブをキャンセル"
+          }
+        }
+      }
+    },
+    "Cancel every job that hasn't finished": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "終わっていないジョブをすべてキャンセル"
           }
         }
       }
@@ -821,6 +1118,46 @@
         }
       }
     },
+    "Check": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェック"
+          }
+        }
+      }
+    },
+    "Check Again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もう一度チェック"
+          }
+        }
+      }
+    },
+    "Check Garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服をチェック"
+          }
+        }
+      }
+    },
+    "Check Garment…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服をチェック…"
+          }
+        }
+      }
+    },
     "Check that the skinned garment clears the body in every frame of every motion and body shape": {
       "localizations": {
         "ja": {
@@ -831,12 +1168,92 @@
         }
       }
     },
-    "Check the garment clears the body in every frame (⌥⌘K)": {
+    "Check the garment before training": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "全フレームで衣服がボディから離れているか確認（⌥⌘K）"
+            "value": "学習の前に衣服をチェック"
+          }
+        }
+      }
+    },
+    "Check the garment before training (⇧⌘K), or qualify its clearance in every frame (⌥⌘K)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の前に衣服をチェック（⇧⌘K）、または全フレームのクリアランスを検証（⌥⌘K）"
+          }
+        }
+      }
+    },
+    "Check the garment without training (⇧⌘K)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習せずに衣服をチェック（⇧⌘K）"
+          }
+        }
+      }
+    },
+    "Check the garment, then train neural cloth for it (⌘R)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服をチェックしてから、ニューラルクロスを学習（⌘R）"
+          }
+        }
+      }
+    },
+    "Check the project before training: winding, scale, placement and a CPU dry run": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の前にプロジェクトをチェック: 面の向き、スケール、配置、CPU ドライラン"
+          }
+        }
+      }
+    },
+    "Checking the garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服をチェック中"
+          }
+        }
+      }
+    },
+    "Checking the garment before training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の前に衣服をチェック中"
+          }
+        }
+      }
+    },
+    "Checking…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェック中…"
+          }
+        }
+      }
+    },
+    "Checks the project before training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の前にプロジェクトをチェックします"
           }
         }
       }
@@ -867,6 +1284,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "モーションを選択（⌘[ と ⌘] で切り替え）"
+          }
+        }
+      }
+    },
+    "Clear": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消去"
+          }
+        }
+      }
+    },
+    "Clear All Pins": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべてのピンを消去"
           }
         }
       }
@@ -1001,6 +1438,16 @@
         }
       }
     },
+    "Compare": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比較"
+          }
+        }
+      }
+    },
     "Compare plain skinning with neural cloth (⌘1, ⌘2)": {
       "localizations": {
         "ja": {
@@ -1011,12 +1458,52 @@
         }
       }
     },
+    "Compare plain skinning with the garment: side by side, or as a ghost over it": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常のスキニングと衣服を比較: 並べて、または重ねて半透明で"
+          }
+        }
+      }
+    },
     "Comparison": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "比較"
+          }
+        }
+      }
+    },
+    "Continue from the checkpoint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックポイントから再開"
+          }
+        }
+      }
+    },
+    "Continue from the checkpoint, exactly where it stopped": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "止まったところから、チェックポイントで正確に再開"
+          }
+        }
+      }
+    },
+    "Continue training from the last checkpoint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後のチェックポイントから学習を再開"
           }
         }
       }
@@ -1071,12 +1558,32 @@
         }
       }
     },
+    "Discard this run": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この実行を破棄"
+          }
+        }
+      }
+    },
     "Dismiss": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "閉じる"
+          }
+        }
+      }
+    },
+    "Display": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示"
           }
         }
       }
@@ -1107,6 +1614,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "glTF シーンまたはプロジェクトをここにドロップ"
+          }
+        }
+      }
+    },
+    "Dry run details": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドライランの詳細"
           }
         }
       }
@@ -1151,12 +1668,12 @@
         }
       }
     },
-    "Each motion falls under the project's gravity unless it has its own. A training corpus can repeat a motion under different gravity.": {
+    "Each motion falls under the project's gravity unless it has its own. A training corpus can repeat a motion under different gravity. Held-out motions are not trained on; their energy is shown as the Validation curve.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "各モーションは、個別に設定しない限りプロジェクトの重力を使います。学習コーパスでは同じモーションを異なる重力で繰り返せます。"
+            "value": "各モーションは、独自の重力がない限りプロジェクトの重力に従います。学習データでは同じモーションを異なる重力で繰り返せます。検証用に除外したモーションは学習に使われず、そのエネルギーは検証曲線として表示されます。"
           }
         }
       }
@@ -1207,6 +1724,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "エネルギータイムライン"
+          }
+        }
+      }
+    },
+    "Energy: skinned, step 0": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エネルギー: スキニング、ステップ 0"
+          }
+        }
+      }
+    },
+    "Erase": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "消去"
+          }
+        }
+      }
+    },
+    "Error": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エラー"
           }
         }
       }
@@ -1291,6 +1838,16 @@
         }
       }
     },
+    "Export Image…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を書き出す…"
+          }
+        }
+      }
+    },
     "Export Model…": {
       "localizations": {
         "ja": {
@@ -1301,12 +1858,32 @@
         }
       }
     },
+    "Export Playback Clip…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生クリップを書き出す…"
+          }
+        }
+      }
+    },
     "Export Receipt…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "レシートを書き出す…"
+          }
+        }
+      }
+    },
+    "Export Turntable Clip…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンテーブルクリップを書き出す…"
           }
         }
       }
@@ -1351,12 +1928,102 @@
         }
       }
     },
+    "Fed to the GPU per step": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 ステップあたり GPU に送るデータ"
+          }
+        }
+      }
+    },
+    "Findings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検出事項"
+          }
+        }
+      }
+    },
+    "Fix Winding": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "面の向きを修正"
+          }
+        }
+      }
+    },
+    "Fix before training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の前に修正してください"
+          }
+        }
+      }
+    },
+    "Fix the errors first": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先にエラーを修正してください"
+          }
+        }
+      }
+    },
+    "Follows “Play user interface sound effects” in System Settings until you choose here. Sounds mark finished training, failures, finished checks and exports; they never play while a clip records.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで選ぶまでは、システム設定の「ユーザインターフェイスのサウンドエフェクトを再生」に従います。サウンドは学習の完了、失敗、チェックと書き出しの完了を知らせます。クリップの記録中は鳴りません。"
+          }
+        }
+      }
+    },
+    "Forget the recent projects (the files stay where they are)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近のプロジェクトの履歴を消去（ファイルはそのまま残ります）"
+          }
+        }
+      }
+    },
     "Frame": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "フレーム"
+          }
+        }
+      }
+    },
+    "Frame All": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全体を表示"
+          }
+        }
+      }
+    },
+    "Frame Pins": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピンを表示"
           }
         }
       }
@@ -1391,6 +2058,16 @@
         }
       }
     },
+    "Garment Display": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服の表示"
+          }
+        }
+      }
+    },
     "Garment energy %@ lower than skinning": {
       "localizations": {
         "ja": {
@@ -1401,12 +2078,42 @@
         }
       }
     },
+    "Garment energy %@ times lower than skinning": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服のエネルギーはスキニングの %@ 分の 1"
+          }
+        }
+      }
+    },
     "Garment energy per frame": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "フレームごとの衣服エネルギー"
+          }
+        }
+      }
+    },
+    "Garment viewport": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服のビューポート"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一般"
           }
         }
       }
@@ -1447,6 +2154,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "インスペクタを隠す"
+          }
+        }
+      }
+    },
+    "Hold out for validation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検証用に除外"
           }
         }
       }
@@ -1561,6 +2278,16 @@
         }
       }
     },
+    "Jobs waiting in the training queue, and the time left for all of them": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "トレーニングキューで待機中のジョブと、すべての残り時間"
+          }
+        }
+      }
+    },
     "Jump to the next frame with the highest garment energy (⌘G)": {
       "localizations": {
         "ja": {
@@ -1617,6 +2344,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "レザー"
+          }
+        }
+      }
+    },
+    "Leave this motion out of training and report its energy as a validation curve": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このモーションを学習から除外し、そのエネルギーを検証曲線として表示"
           }
         }
       }
@@ -1711,6 +2448,16 @@
         }
       }
     },
+    "Measuring speed…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "速度を計測中…"
+          }
+        }
+      }
+    },
     "Measuring the trained garment against plain skinning…": {
       "localizations": {
         "ja": {
@@ -1737,6 +2484,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "膜"
+          }
+        }
+      }
+    },
+    "Mirror across the garment's centre (x = 0)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服の中心（x = 0）を軸に左右対称"
+          }
+        }
+      }
+    },
+    "Mode": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "モード"
           }
         }
       }
@@ -1901,12 +2668,42 @@
         }
       }
     },
+    "No problems found.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題は見つかりませんでした。"
+          }
+        }
+      }
+    },
+    "No reports yet": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "まだ報告はありません"
+          }
+        }
+      }
+    },
     "None": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "なし"
+          }
+        }
+      }
+    },
+    "Not Checked Yet": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未チェック"
           }
         }
       }
@@ -1927,6 +2724,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "まだ学習していません"
+          }
+        }
+      }
+    },
+    "Note": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "メモ"
           }
         }
       }
@@ -1957,6 +2764,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "開く"
+          }
+        }
+      }
+    },
+    "Open %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を開く"
           }
         }
       }
@@ -2001,6 +2818,16 @@
         }
       }
     },
+    "Open the Garment Guide": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服ガイドを開く"
+          }
+        }
+      }
+    },
     "Open the demo sleeve at launch": {
       "localizations": {
         "ja": {
@@ -2041,6 +2868,16 @@
         }
       }
     },
+    "Orthographic": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平行投影"
+          }
+        }
+      }
+    },
     "Over %@ frames. Lower is closer to physical cloth.": {
       "localizations": {
         "ja": {
@@ -2067,6 +2904,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "上書き設定"
+          }
+        }
+      }
+    },
+    "Paint pinned vertices on the garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服に固定する頂点をペイント"
           }
         }
       }
@@ -2101,6 +2948,76 @@
         }
       }
     },
+    "Pause Queue": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キューを一時停止"
+          }
+        }
+      }
+    },
+    "Pause Training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を一時停止"
+          }
+        }
+      }
+    },
+    "Pause and keep the checkpoint; Resume continues exactly": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止してチェックポイントを保持。再開すると正確に続きから"
+          }
+        }
+      }
+    },
+    "Pause at the next step and keep the checkpoint; Resume continues exactly": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のステップで一時停止してチェックポイントを保持。再開すると正確に続きから"
+          }
+        }
+      }
+    },
+    "Pause the queue: the running job saves a checkpoint and nothing else starts (⌥⌘P)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キューを一時停止: 実行中のジョブはチェックポイントを保存し、ほかのジョブは開始しません（⌥⌘P）"
+          }
+        }
+      }
+    },
+    "Pause training at the next step; Resume continues from the checkpoint": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のステップで学習を一時停止。再開するとチェックポイントから続行"
+          }
+        }
+      }
+    },
+    "Paused at %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ で一時停止"
+          }
+        }
+      }
+    },
     "Physics energies appear here as the network learns.": {
       "localizations": {
         "ja": {
@@ -2111,12 +3028,32 @@
         }
       }
     },
+    "Pin All Open Edges": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開いた縁をすべて固定"
+          }
+        }
+      }
+    },
     "Pinned": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "固定"
+          }
+        }
+      }
+    },
+    "Pins": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピン"
           }
         }
       }
@@ -2137,6 +3074,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "再生（スペース）"
+          }
+        }
+      }
+    },
+    "Play sound effects": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サウンドエフェクトを再生"
           }
         }
       }
@@ -2201,6 +3148,26 @@
         }
       }
     },
+    "Preparing training batches on the CPU, as the trainer will": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習と同じ方法で、CPU で学習バッチを準備中"
+          }
+        }
+      }
+    },
+    "Preparing training batches on the CPU…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU で学習バッチを準備中…"
+          }
+        }
+      }
+    },
     "Preset": {
       "localizations": {
         "ja": {
@@ -2231,6 +3198,16 @@
         }
       }
     },
+    "Preview the garment on one of the project's body shapes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトの体型のひとつで衣服をプレビュー"
+          }
+        }
+      }
+    },
     "Previous Frame": {
       "localizations": {
         "ja": {
@@ -2257,6 +3234,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "プロジェクト"
+          }
+        }
+      }
+    },
+    "Project Body": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プロジェクトのボディ"
           }
         }
       }
@@ -2311,16 +3298,6 @@
         }
       }
     },
-    "Qualify": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "入力検証"
-          }
-        }
-      }
-    },
     "Qualify Inputs": {
       "localizations": {
         "ja": {
@@ -2361,6 +3338,16 @@
         }
       }
     },
+    "Queue paused": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キューは一時停止中"
+          }
+        }
+      }
+    },
     "Queue training for this garment (⌘R)": {
       "localizations": {
         "ja": {
@@ -2377,6 +3364,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ を現在学習中のジョブの後に追加しました。"
+          }
+        }
+      }
+    },
+    "Radius": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "半径"
           }
         }
       }
@@ -2401,12 +3398,42 @@
         }
       }
     },
+    "Ready to train": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の準備ができました"
+          }
+        }
+      }
+    },
+    "Ready, with warnings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "準備完了（警告あり）"
+          }
+        }
+      }
+    },
     "Recent": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "最近使った項目"
+          }
+        }
+      }
+    },
+    "Recent Projects": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近のプロジェクト"
           }
         }
       }
@@ -2441,12 +3468,72 @@
         }
       }
     },
+    "Rendering the clip…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリップをレンダリング中…"
+          }
+        }
+      }
+    },
     "Required clearance": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "必要なクリアランス"
+          }
+        }
+      }
+    },
+    "Reset %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ をリセット"
+          }
+        }
+      }
+    },
+    "Reset Camera": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カメラをリセット"
+          }
+        }
+      }
+    },
+    "Reset to %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ にリセット"
+          }
+        }
+      }
+    },
+    "Reset to the default volume": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デフォルトの音量に戻す"
+          }
+        }
+      }
+    },
+    "Reset volume": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量をリセット"
           }
         }
       }
@@ -2461,12 +3548,52 @@
         }
       }
     },
+    "Resume": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開"
+          }
+        }
+      }
+    },
+    "Resume Training": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を再開"
+          }
+        }
+      }
+    },
+    "Resume the queue from the paused job's checkpoint (⌥⌘P)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一時停止したジョブのチェックポイントからキューを再開（⌥⌘P）"
+          }
+        }
+      }
+    },
     "Retrain": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "再学習"
+          }
+        }
+      }
+    },
+    "Rewind the triangles as described; Undo puts them back": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "説明のとおりに三角形の向きを直します。取り消すと元に戻ります"
           }
         }
       }
@@ -2601,6 +3728,16 @@
         }
       }
     },
+    "Saved %@.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ を保存しました。"
+          }
+        }
+      }
+    },
     "Schedule": {
       "localizations": {
         "ja": {
@@ -2651,6 +3788,16 @@
         }
       }
     },
+    "Shaded, wireframe or both": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "シェーディング、ワイヤーフレーム、または両方"
+          }
+        }
+      }
+    },
     "Ship": {
       "localizations": {
         "ja": {
@@ -2687,6 +3834,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "インスペクタを表示"
+          }
+        }
+      }
+    },
+    "Show Pins When Not Painting": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペイント中でなくてもピンを表示"
           }
         }
       }
@@ -2771,6 +3928,46 @@
         }
       }
     },
+    "Something Went Wrong": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "問題が発生しました"
+          }
+        }
+      }
+    },
+    "Sound effects volume": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サウンドエフェクトの音量"
+          }
+        }
+      }
+    },
+    "Sounds": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サウンド"
+          }
+        }
+      }
+    },
+    "Sounds mark finished training, failures, finished checks and exports; they never play while a clip records.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サウンドは学習の完了、失敗、チェックと書き出しの完了を知らせます。クリップの記録中は鳴りません。"
+          }
+        }
+      }
+    },
     "Started with Train: the result becomes the project's model": {
       "localizations": {
         "ja": {
@@ -2801,6 +3998,22 @@
         }
       }
     },
+    "Step %@, total %@ per frame": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Step %1$@, total %2$@ per frame"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステップ %1$@、1 フレームあたり合計 %2$@"
+          }
+        }
+      }
+    },
     "Steps": {
       "localizations": {
         "ja": {
@@ -2827,6 +4040,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "学習を停止"
+          }
+        }
+      }
+    },
+    "Stop now and keep the model trained so far (⌘.)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐ停止し、ここまで学習したモデルを保持（⌘.）"
+          }
+        }
+      }
+    },
+    "Stop painting pins": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ピンのペイントを終了"
+          }
+        }
+      }
+    },
+    "Stop the turntable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンテーブルを停止"
           }
         }
       }
@@ -2867,6 +4110,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "このプロジェクトの変更を取り消す前に学習を停止してください。"
+          }
+        }
+      }
+    },
+    "Stopped at %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ で停止"
           }
         }
       }
@@ -2941,6 +4194,36 @@
         }
       }
     },
+    "The check validates the project, the body's winding, the scale and where the garment sits, then prepares real training batches on the CPU.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "チェックでは、プロジェクト、ボディの面の向き、スケール、衣服の位置を検証し、CPU で実際の学習バッチを準備します。"
+          }
+        }
+      }
+    },
+    "The clip couldn't be saved: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クリップを保存できませんでした: %@"
+          }
+        }
+      }
+    },
+    "The dry run builds the training inputs exactly as the trainer does, without the GPU.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ドライランは、学習とまったく同じ方法で、GPU を使わずに学習入力を作成します。"
+          }
+        }
+      }
+    },
     "The garment clears the body in every sampled frame.": {
       "localizations": {
         "ja": {
@@ -2967,6 +4250,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "衣服にスキンがありません。ボディの最も近い点からウェイトを転写します。"
+          }
+        }
+      }
+    },
+    "The image couldn't be saved: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画像を保存できませんでした: %@"
           }
         }
       }
@@ -3031,6 +4324,16 @@
         }
       }
     },
+    "The receipt couldn't be saved: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検証レポートを保存できませんでした: %@"
+          }
+        }
+      }
+    },
     "The rig, body and garment with their animations": {
       "localizations": {
         "ja": {
@@ -3091,6 +4394,16 @@
         }
       }
     },
+    "Tool": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ツール"
+          }
+        }
+      }
+    },
     "Total": {
       "localizations": {
         "ja": {
@@ -3111,6 +4424,16 @@
         }
       }
     },
+    "Train Anyway": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このまま学習"
+          }
+        }
+      }
+    },
     "Train Neural Cloth": {
       "localizations": {
         "ja": {
@@ -3121,12 +4444,22 @@
         }
       }
     },
-    "Train neural cloth for this garment (⌘R)": {
+    "Train first validates the project, the body's winding, the scale and where the garment sits, then prepares real batches on the CPU. Problems stop it before the GPU starts.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この衣服のニューラルクロスを学習（⌘R）"
+            "value": "学習を始める前に、プロジェクト、ボディの面の向き、スケール、衣服の位置を検証し、CPU で実際のバッチを準備します。問題があれば GPU が動き出す前に止まります。"
+          }
+        }
+      }
+    },
+    "Train neural cloth for this garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この衣服のニューラルクロスを学習"
           }
         }
       }
@@ -3161,12 +4494,38 @@
         }
       }
     },
+    "Training %@ failed: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "new",
+            "value": "Training %1$@ failed: %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ の学習に失敗しました: %2$@"
+          }
+        }
+      }
+    },
     "Training Queue": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "トレーニングキュー"
+          }
+        }
+      }
+    },
+    "Training ^[%lld job](inflect: true)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 件のジョブを学習中"
           }
         }
       }
@@ -3201,12 +4560,42 @@
         }
       }
     },
+    "Training energies": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習エネルギー"
+          }
+        }
+      }
+    },
+    "Training paused": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を一時停止中"
+          }
+        }
+      }
+    },
     "Training pose response": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "ポーズ応答を学習中"
+          }
+        }
+      }
+    },
+    "Training progress": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習の進行状況"
           }
         }
       }
@@ -3221,12 +4610,12 @@
         }
       }
     },
-    "Training runs on the GPU with Metal Performance Shaders Graph.": {
+    "Training runs on the GPU with Metal Performance Shaders Graph. Jobs write a checkpoint every 500 steps, so Pause and Resume continue exactly.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "学習は Metal Performance Shaders Graph により GPU で実行されます。"
+            "value": "学習は Metal Performance Shaders Graph で GPU 上で行われます。ジョブは 500 ステップごとにチェックポイントを書き込むため、一時停止と再開で正確に続行できます。"
           }
         }
       }
@@ -3237,6 +4626,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "三角形"
+          }
+        }
+      }
+    },
+    "Turn the camera around the garment": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "衣服の周りでカメラを回転"
+          }
+        }
+      }
+    },
+    "Turntable": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ターンテーブル"
           }
         }
       }
@@ -3311,6 +4720,36 @@
         }
       }
     },
+    "Validating the project and preparing real training batches before the GPU starts.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GPU が動き出す前に、プロジェクトを検証して実際の学習バッチを準備しています。"
+          }
+        }
+      }
+    },
+    "Validation": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検証"
+          }
+        }
+      }
+    },
+    "Validation Motion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検証用モーション"
+          }
+        }
+      }
+    },
     "Vertices": {
       "localizations": {
         "ja": {
@@ -3331,12 +4770,32 @@
         }
       }
     },
+    "Volume": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音量"
+          }
+        }
+      }
+    },
     "Waiting in the training queue": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "トレーニングキューで待機中"
+          }
+        }
+      }
+    },
+    "Warning": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "警告"
           }
         }
       }
@@ -3367,6 +4826,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "ワークスペース"
+          }
+        }
+      }
+    },
+    "^[%lld finding](inflect: true) worth reading first.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先に確認しておきたい事項が %lld 件あります。"
+          }
+        }
+      }
+    },
+    "^[%lld problem](inflect: true) would spoil training.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学習を損なう問題が %lld 件あります。"
           }
         }
       }

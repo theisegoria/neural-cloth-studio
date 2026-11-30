@@ -284,6 +284,11 @@ struct TrainingPanel: View {
         if studio.isCheckingBeforeTraining { return String(localized: "Preparing training batches on the CPU…") }
         guard let doc else { return "" }
         if let e = doc.evaluation, e.skinned.total > 0 {
+            let ratio = e.skinned.total / max(e.neural.total, 1e-12)
+            if ratio >= 10 {
+                // "99.96% lower" reads as "100%": say how many times lower instead.
+                return String(localized: "Garment energy \(ratio.formatted(.number.precision(.fractionLength(0)))) times lower than skinning")
+            }
             let lower = (1 - e.neural.total / e.skinned.total).formatted(.percent.precision(.fractionLength(1)))
             return String(localized: "Garment energy \(lower) lower than skinning")
         }
@@ -527,7 +532,9 @@ struct ResultsView: View {
     static func change(_ a: Double, _ b: Double) -> String {
         guard a > 1e-9 else { return "" }
         let r = b / a - 1
-        return abs(r) < 0.001 ? "—" : r.formatted(.percent.precision(.fractionLength(abs(r) < 0.1 ? 1 : 0)).sign(strategy: .always()))
+        // Near -100% the digits that matter are the last ones: -99.96%, not -100%.
+        let digits = abs(r) < 0.1 ? 1 : (r < -0.99 ? 2 : 0)
+        return abs(r) < 0.001 ? "—" : r.formatted(.percent.precision(.fractionLength(digits)).sign(strategy: .always()))
     }
 }
 
