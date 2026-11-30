@@ -65,9 +65,10 @@ public struct NeuralClothCheckpoint: Sendable, Equatable {
               zip(header.tensors, tensors).allSatisfy({ $0.shape.reduce(1, *) == $1.count }) else {
             throw ClothProjectError.io("checkpoint tensors disagree with their header")
         }
-        var data = Data(Self.magic)
-        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
         let json = try Self.encoder().encode(header)
+        var data = Data(capacity: 12 + json.count + 4 * tensors.reduce(0) { $0 + $1.count })   // one allocation
+        data.append(contentsOf: Self.magic)
+        func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
         u32(Self.version); u32(UInt32(json.count)); data.append(json)
         for t in tensors { t.withUnsafeBytes { data.append(contentsOf: $0) } }
         return data
@@ -88,9 +89,20 @@ public struct NeuralClothCheckpoint: Sendable, Equatable {
               header.tensors.allSatisfy({ !$0.shape.isEmpty && $0.shape.allSatisfy { $0 > 0 } }) else {
             throw ClothProjectError.io("checkpoint header is inconsistent")
         }
+        // Straight from the file's bytes into each array: one copy per tensor (memcpy handles any alignment).
         var tensors: [[Float]] = []
+        tensors.reserveCapacity(header.tensors.count)
         for t in header.tensors {
-            tensors.append(try take(4 * t.shape.reduce(1, *)).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) })
+            let count = t.shape.reduce(1, *), bytes = 4 * count
+            guard bytes >= 0, cursor + bytes <= data.count else { throw ClothProjectError.io("checkpoint file truncated") }
+            let start = cursor
+            tensors.append(data.withUnsafeBytes { raw in
+                [Float](unsafeUninitializedCapacity: count) { buffer, initialized in
+                    if count > 0 { UnsafeMutableRawPointer(buffer.baseAddress!).copyMemory(from: raw.baseAddress! + start, byteCount: bytes) }
+                    initialized = count
+                }
+            })
+            cursor += bytes
         }
         guard cursor == data.count else { throw ClothProjectError.io("checkpoint file has trailing bytes") }
         self.init(header: header, tensors: tensors)

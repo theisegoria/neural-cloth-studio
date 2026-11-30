@@ -95,7 +95,8 @@ public struct TriangleContactSearch: Sendable {
         vertexNormals = Array(repeating: .zero, count: topology.weldedCount)
         edgeNormals = Array(repeating: .zero, count: topology.edgeCount)
         for (f, t) in triangles.enumerated() {
-            let indices = [Int(t.x), Int(t.y), Int(t.z)], a = positions[Int(t.x)], b = positions[Int(t.y)], c = positions[Int(t.z)]
+            // SIMD lanes, not an array: no allocation per triangle on this per-frame path.
+            let indices = SIMD3<Int>(Int(t.x), Int(t.y), Int(t.z)), a = positions[Int(t.x)], b = positions[Int(t.y)], c = positions[Int(t.z)]
             let normal = simd_normalize(simd_cross(b - a, c - a))
             for k in 0..<3 {
                 let i = indices[k], j = indices[(k + 1) % 3], l = indices[(k + 2) % 3]
@@ -118,7 +119,7 @@ public struct TriangleContactSearch: Sendable {
                 let first = Int(topology.firstFace[node])
                 for s in first..<(first + Int(topology.faceCount[node])) {
                     let t = triangles[Int(topology.faces[s])]
-                    for v in [t.x, t.y, t.z] { a = simd_min(a, positions[Int(v)]); b = simd_max(b, positions[Int(v)]) }
+                    for k in 0..<3 { let p = positions[Int(t[k])]; a = simd_min(a, p); b = simd_max(b, p) }
                 }
                 lo[node] = a; hi[node] = b
             }
@@ -160,8 +161,8 @@ public struct TriangleContactSearch: Sendable {
     // Angle-weighted pseudonormals give the correct inside sign when the
     // nearest point lies on an edge/vertex. An arbitrary incident face does not.
     private func contactNormal(_ point: SIMD3<Float>, _ face: Int) -> SIMD3<Float> {
-        let t = topology.triangles[face], ids = [Int(t.x), Int(t.y), Int(t.z)]
-        for i in ids where simd_distance_squared(point, positions[i]) < 1e-12 { return simd_normalize(vertexNormals[Int(topology.canonical[i])]) }
+        let t = topology.triangles[face], ids = SIMD3<Int>(Int(t.x), Int(t.y), Int(t.z))
+        for k in 0..<3 where simd_distance_squared(point, positions[ids[k]]) < 1e-12 { return simd_normalize(vertexNormals[Int(topology.canonical[ids[k]])]) }
         for k in 0..<3 {
             let i = ids[k], j = ids[(k + 1) % 3], a = positions[i], b = positions[j], edge = b - a
             let u = max(0, min(1, simd_dot(point - a, edge) / simd_length_squared(edge)))

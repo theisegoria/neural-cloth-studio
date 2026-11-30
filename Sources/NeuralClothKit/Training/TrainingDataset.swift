@@ -197,25 +197,41 @@ public final class TrainingDataset: @unchecked Sendable {
 
 /// Draws training batches one ahead: while the caller runs step s on the GPU, batch s+1's inputs are computed on the
 /// CPU. Windows are drawn on the caller's thread in order, so the sample sequence is exactly the synchronous one.
+/// With `prepare`, each batch is also turned into its final form (the trainer packs it into GPU buffers) on the
+/// prefetch queue, so the caller's thread does nothing but run the step.
 public final class TrainingBatchPrefetch: @unchecked Sendable {
-    public struct Batch: Sendable { public let ids: [TrainingDataset.FrameID]; public let frames: [FrameInputs] }
+    public struct Batch: Sendable {
+        public let ids: [TrainingDataset.FrameID]; public let frames: [FrameInputs]
+        /// What `prepare` made of this batch, when there is a `prepare`.
+        public let prepared: (any Sendable)?
+        public init(ids: [TrainingDataset.FrameID], frames: [FrameInputs], prepared: (any Sendable)? = nil) {
+            self.ids = ids; self.frames = frames; self.prepared = prepared
+        }
+    }
+    public typealias Prepare = @Sendable (_ ids: [TrainingDataset.FrameID], _ frames: [FrameInputs]) -> any Sendable
     private final class Pending: @unchecked Sendable {
-        let ids: [TrainingDataset.FrameID]; let group = DispatchGroup(); var frames: [FrameInputs] = []
+        let ids: [TrainingDataset.FrameID]; let group = DispatchGroup(); var frames: [FrameInputs] = []; var prepared: (any Sendable)?
         /// The sampler state this batch was drawn from: where a resumed run must restart, since the batch is not yet used.
         let sampler: UInt64
         init(ids: [TrainingDataset.FrameID], sampler: UInt64) { self.ids = ids; self.sampler = sampler }
     }
     public let dataset: TrainingDataset
     let batch: Int, window: Int
+    private let prepare: Prepare?
     private var pending: Pending?
     private let queue = DispatchQueue(label: "neural-cloth.batch-prefetch", qos: .userInitiated)
 
-    public init(dataset: TrainingDataset, batch: Int, window: Int) { self.dataset = dataset; self.batch = batch; self.window = window }
+    public init(dataset: TrainingDataset, batch: Int, window: Int, prepare: Prepare? = nil) {
+        self.dataset = dataset; self.batch = batch; self.window = window; self.prepare = prepare
+    }
 
     private func start() -> Pending {
         let sampler = dataset.samplerState
-        let job = Pending(ids: dataset.sampleWindows(batch: batch, window: window), sampler: sampler), dataset = dataset
-        queue.async(group: job.group) { job.frames = dataset.inputs(for: job.ids) }
+        let job = Pending(ids: dataset.sampleWindows(batch: batch, window: window), sampler: sampler), dataset = dataset, prepare = prepare
+        queue.async(group: job.group) {
+            job.frames = dataset.inputs(for: job.ids)
+            job.prepared = prepare?(job.ids, job.frames)
+        }
         return job
     }
 
@@ -224,7 +240,7 @@ public final class TrainingBatchPrefetch: @unchecked Sendable {
         let current = pending ?? start()
         current.group.wait()
         pending = start()
-        return Batch(ids: current.ids, frames: current.frames)
+        return Batch(ids: current.ids, frames: current.frames, prepared: current.prepared)
     }
 
     /// The sampler state that draws the next batch `next()` returns: the drawn-ahead batch's origin when one is pending.

@@ -52,7 +52,10 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     private var prefetch: TrainingBatchPrefetch?
     private var batches: TrainingBatchPrefetch {
         if let prefetch { return prefetch }
-        let p = TrainingBatchPrefetch(dataset: dataset, batch: B, window: T); prefetch = p; return p
+        // Each batch is packed into the graph's input buffers on the prefetch queue, off this thread.
+        let packer = self.packer
+        let p = TrainingBatchPrefetch(dataset: dataset, batch: B, window: T) { ids, frames in packer.pack(ids: ids, frames: frames) }
+        prefetch = p; return p
     }
     /// Graded rest tensors per body shape, flattened once rather than on every step.
     private var gradedRest: [(tensor: MPSGraphTensor, size: Int, width: Int, values: [[Float]])] = []
@@ -323,22 +326,67 @@ public final class NeuralClothTrainer: @unchecked Sendable {
 
     // MARK: Training
 
+    /// One step's graph inputs, packed straight into shared GPU buffers in the graph's layout: normalised features,
+    /// blended skin, body contacts, gravity, pin targets and, across body shapes, the graded rest. Each value is written
+    /// once (no intermediate arrays), on whichever thread prepares the batch: the prefetch queue during training.
+    final class FeedPack: @unchecked Sendable {
+        let feeds: [MPSGraphTensor: MPSGraphTensorData]
+        init(_ feeds: [MPSGraphTensor: MPSGraphTensorData]) { self.feeds = feeds }
+    }
+
+    /// What packing needs, captured once the graph is built, so the prefetch queue never touches the trainer itself.
+    struct FeedPacker: @unchecked Sendable {
+        let device: MTLDevice, graphDevice: MPSGraphDevice, dataset: TrainingDataset
+        let features: MPSGraphTensor, skin: MPSGraphTensor, bodyPoints: MPSGraphTensor, bodyNormals: MPSGraphTensor, gravity: MPSGraphTensor
+        let pinTargets: MPSGraphTensor?
+        let gradedRest: [(tensor: MPSGraphTensor, size: Int, width: Int, values: [[Float]])]
+        let B: Int, T: Int, N: Int, F: Int, V: Int, P: Int
+
+        func pack(ids: [TrainingDataset.FrameID], frames: [FrameInputs]) -> FeedPack {
+            var feeds: [MPSGraphTensor: MPSGraphTensorData] = [:]
+            // Rows of `width` floats, one per frame, into a [shape] tensor.
+            func put(_ tensor: MPSGraphTensor, _ shape: [Int], width: Int, _ row: (Int, UnsafeMutablePointer<Float>) -> Void) {
+                let count = shape.reduce(1, *)
+                precondition(count == frames.count * width, "a training feed has the wrong size")
+                guard let buffer = device.makeBuffer(length: max(4 * count, 4), options: .storageModeShared) else {
+                    var values = [Float](repeating: 0, count: count)
+                    values.withUnsafeMutableBufferPointer { b in for n in frames.indices { row(n, b.baseAddress! + n * width) } }
+                    feeds[tensor] = MPSGraphTensorData(device: graphDevice, data: values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
+                    return
+                }
+                let base = buffer.contents().bindMemory(to: Float.self, capacity: max(count, 1))
+                for n in frames.indices { row(n, base + n * width) }
+                feeds[tensor] = MPSGraphTensorData(buffer, shape: shape.ns, dataType: .float32)
+            }
+            func copy(_ values: [Float], to p: UnsafeMutablePointer<Float>) {
+                values.withUnsafeBufferPointer { if let b = $0.baseAddress { p.update(from: b, count: $0.count) } }
+            }
+            let mean = dataset.featureMean, scale = dataset.featureScale, F = F
+            put(features, [B, T, F], width: F) { n, p in
+                let x = frames[n].features
+                for i in 0..<F { p[i] = (x[i] - mean[i]) * scale[i] }          // as TrainingDataset.normalise
+            }
+            put(skin, [N, V, 3, 4], width: 12 * V) { n, p in copy(frames[n].blendedSkin, to: p) }
+            put(bodyPoints, [N, V, 3], width: 3 * V) { n, p in copy(frames[n].bodyPoints, to: p) }
+            put(bodyNormals, [N, V, 3], width: 3 * V) { n, p in copy(frames[n].bodyNormals, to: p) }
+            put(gravity, [N, 1, 3], width: 3) { n, p in copy(frames[n].gravity, to: p) }
+            for g in gradedRest { put(g.tensor, [N, g.size, g.width], width: g.size * g.width) { n, p in copy(g.values[ids[n].shape], to: p) } }
+            if let pins = pinTargets { put(pins, [N, P, 3], width: 3 * P) { n, p in copy(frames[n].pinTargets, to: p) } }
+            return FeedPack(feeds)
+        }
+    }
+
+    private lazy var packer = FeedPacker(device: device, graphDevice: graphDevice, dataset: dataset, features: features, skin: skin,
+                                         bodyPoints: bodyPoints, bodyNormals: bodyNormals, gravity: gravityInput, pinTargets: pinTargets,
+                                         gradedRest: gradedRest, B: B, T: T, N: N, F: F, V: V, P: P)
+
+    func packFeeds(ids: [TrainingDataset.FrameID], frames: [FrameInputs]) -> FeedPack { packer.pack(ids: ids, frames: frames) }
+
     private func tensorData(_ values: [Float], _ shape: [Int]) -> MPSGraphTensorData {
         MPSGraphTensorData(device: graphDevice, data: values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
     }
     private func feeds(_ batch: TrainingBatchPrefetch.Batch) -> [MPSGraphTensor: MPSGraphTensorData] {
-        let ids = batch.ids, frames = batch.frames
-        var f: [MPSGraphTensor: MPSGraphTensorData] = [
-            features: tensorData(frames.flatMap { dataset.normalise($0.features) }, [B, T, F]),
-            skin: tensorData(frames.flatMap(\.blendedSkin), [N, V, 3, 4]),
-            bodyPoints: tensorData(frames.flatMap(\.bodyPoints), [N, V, 3]),
-            bodyNormals: tensorData(frames.flatMap(\.bodyNormals), [N, V, 3]),
-            gravityInput: tensorData(frames.flatMap(\.gravity), [N, 1, 3]),
-        ]
-        let shapes = ids.map(\.shape)
-        for g in gradedRest { f[g.tensor] = tensorData(shapes.flatMap { g.values[$0] }, [N, g.size, g.width]) }
-        if let pins = pinTargets { f[pins] = tensorData(frames.flatMap(\.pinTargets), [N, P, 3]) }
-        return f
+        (batch.prepared as? FeedPack ?? packFeeds(ids: batch.ids, frames: batch.frames)).feeds
     }
     private func read(_ data: MPSGraphTensorData) -> [Float] {
         var out = [Float](repeating: 0, count: data.shape.map(\.intValue).reduce(1, *))
@@ -444,9 +492,9 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             }
             feeds[loader.placeholder] = tensorData(checkpoint.tensors[i], v.shape); assigns.append(loader.assign)
         }
+        prefetch = nil                       // waits for any drawn-ahead batch (packed with the old normalisation), then forgets it
         try dataset.restoreNormalisation(mean: h.featureMean, scale: h.featureScale)
         _ = graph.run(with: queue, feeds: feeds, targetTensors: [], targetOperations: assigns)
-        prefetch = nil                       // waits for any drawn-ahead batch, then forgets it
         dataset.samplerState = sampler
         position = (h.phase, h.step); reports = h.reports
     }

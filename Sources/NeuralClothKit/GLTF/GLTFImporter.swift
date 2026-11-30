@@ -10,6 +10,8 @@ public struct GLTFSceneSummary: Sendable, Equatable {
         public let vertexCount: Int
         public let triangleCount: Int
         public let isSkinned: Bool
+        /// Whether every triangle primitive carries TEXCOORD_0. Training doesn't need UVs; texturing the result does.
+        public var hasUVs = true
     }
     public struct Clip: Identifiable, Sendable, Hashable {
         /// Animation index in the file.
@@ -62,15 +64,16 @@ public enum GLTFImporter {
         var objects: [GLTFSceneSummary.MeshObject] = []
         for (i, node) in doc.nodes.enumerated() {
             guard let m = node.mesh, let mesh = doc.meshes[safe: m] else { continue }
-            var vertices = 0, triangles = 0
+            var vertices = 0, triangles = 0, uvs = true
             for p in mesh.primitives where (p.mode ?? 4) == 4 {
                 let v = p.attributes["POSITION"].map(doc.count) ?? 0
                 vertices += v
+                if v > 0, p.attributes["TEXCOORD_0"] == nil { uvs = false }
                 triangles += (p.indices.map(doc.count) ?? v) / 3
             }
             guard vertices > 0 else { continue }
             let name = node.name ?? mesh.name ?? "Mesh \(i)"
-            objects.append(.init(id: i, name: name, vertexCount: vertices, triangleCount: triangles, isSkinned: node.skin != nil))
+            objects.append(.init(id: i, name: name, vertexCount: vertices, triangleCount: triangles, isSkinned: node.skin != nil, hasUVs: uvs))
         }
         let clips = try doc.animations.enumerated().map { i, a in
             GLTFSceneSummary.Clip(id: i, name: a.name ?? "Animation \(i + 1)",
@@ -279,6 +282,10 @@ public enum GLTFImporter {
         var body = try read(options.body, skinMap: bodySkinMap)
         normaliseWeights(&body, notes: &notes, what: "body")
         body = weld(body)
+        // Contact normals follow the body's face winding: a body wound inward would pull the garment inside it.
+        let bodyWinding = MeshWinding.oriented(body.triangles, positions: body.positions)
+        body.triangles = bodyWinding.triangles
+        if let note = Self.windingNote(bodyWinding.report, what: "body") { notes.append(note) }
 
         var garment: MeshData
         let garmentNode = nodes[options.garment]
@@ -312,6 +319,10 @@ public enum GLTFImporter {
             notes.append("The garment's skin weights were transferred from the nearest body surface.")
         }
         garment = weld(garment)
+        // Garment winding changes no energy, but mixed winding shades badly: make it consistent, never turn it inside out.
+        let garmentWinding = MeshWinding.oriented(garment.triangles, positions: garment.positions, outward: false)
+        garment.triangles = garmentWinding.triangles
+        if let note = Self.windingNote(garmentWinding.report, what: "garment") { notes.append(note) }
 
         // Drop static, unweighted root joints with a single child (for example a "root" bone
         // above the pelvis), so the training root is the joint that actually moves.
@@ -378,7 +389,28 @@ public enum GLTFImporter {
                                    training: training, sequences: sequences)
         do { try project.validate() } catch { throw GLTFError.invalid("\(error)") }
         if !project.pinned.isEmpty { notes.append("\(project.pinned.count) garment vertices are pinned (from the _PIN attribute).") }
+        if let issue = GarmentCheck.scaleIssue(project) { notes.append("\(issue.title). \(issue.remedy)") }
+        if let m = garmentNode.mesh, let mesh = doc.meshes[safe: m], mesh.primitives.contains(where: { ($0.mode ?? 4) == 4 && $0.attributes["TEXCOORD_0"] == nil }) {
+            notes.append("The garment has no UV coordinates. Training doesn't need them, but texturing it in an engine does: unwrap it in your DCC and export again.")
+        }
         return GLTFImportResult(project: project, notes: notes)
+    }
+
+    /// What the import changed about a mesh's winding, or nil when nothing changed.
+    static func windingNote(_ r: MeshWinding.Report, what: String) -> String? {
+        var parts: [String] = []
+        if r.invertedComponents > 0 {
+            parts.append(what == "body"
+                ? "The body was wound inside out (its faces pointed inward), so its winding was flipped: contact normals now point out of the body."
+                : "\(r.invertedComponents) \(what) piece(s) were wound inside out and were flipped.")
+        }
+        if r.inconsistentComponents > 0 {
+            parts.append("\(r.flippedTriangles - r.invertedTriangles) \(what) triangles were wound against their neighbours and were flipped to match.")
+        }
+        if r.nonOrientableComponents > 0 {
+            parts.append("\(r.nonOrientableComponents) \(what) piece(s) can't be wound consistently (a twisted strip); check the mesh in your DCC.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     private static func isStatic(_ j: RigJoint) -> Bool {

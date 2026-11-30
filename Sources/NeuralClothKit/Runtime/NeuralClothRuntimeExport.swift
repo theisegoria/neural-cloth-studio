@@ -137,14 +137,18 @@ public struct NeuralClothRuntime: Sendable {
         return (w, next)
     }
 
-    /// Rest-space displacement, 3 floats per garment vertex.
+    /// Rest-space displacement, 3 floats per garment vertex. Row by row through the basis (one pass through memory);
+    /// each output still sums its K terms in order.
     public func displacement(weights: [Float]) -> [Float] {
         let width = 3 * header.garmentVertices
         var d = [Float](repeating: 0, count: width)
-        for j in 0..<width {
-            var s: Float = 0
-            for k in 0..<header.basisSize { s += weights[k] * basis[k * width + j] }
-            d[j] = s
+        basis.withUnsafeBufferPointer { b in
+            d.withUnsafeMutableBufferPointer { out in
+                for k in 0..<header.basisSize {
+                    let w = weights[k], row = k * width
+                    for j in 0..<width { out[j] += w * b[row + j] }
+                }
+            }
         }
         return d
     }
@@ -438,8 +442,13 @@ static void dense(const ncr_dense *d, const float *x, float *y) {
 
 static float sigmoid(float v) { return 1.0f / (1.0f + expf(-v)); }
 
+/* Scratch floats a step needs; small networks use the stack, larger ones one heap block per call. */
+#define NCR_STACK_FLOATS 4096
+
 void ncr_step(const ncr_model *m, const float *features, float *state, float *weights) {
-    float *x = (float *)malloc(sizeof(float) * (size_t)(m->feature_size + 2 * m->widest + 6 * m->hidden + m->basis_size + 1));
+    size_t need = (size_t)(m->feature_size + 2 * m->widest + 6 * m->hidden + m->basis_size + 1);
+    float stack[NCR_STACK_FLOATS];
+    float *x = need <= NCR_STACK_FLOATS ? stack : (float *)malloc(sizeof(float) * need);
     float *a, *b, *gx, *gh, *z, *r, *rh, *n;
     int i, l;
     if (!x) return;
@@ -465,16 +474,18 @@ void ncr_step(const ncr_model *m, const float *features, float *state, float *we
         dense(&m->head, state, head);
         for (i = 0; i < m->basis_size; i++) weights[i] += head[i];
     }
-    free(x);
+    if (x != stack) free(x);
 }
 
+/* Row by row through the basis, so it streams through memory once and the inner loop vectorises. Each output still
+ * sums its K terms in order k = 0, 1, ..., exactly as a column-by-column loop would. */
 void ncr_displacement(const ncr_model *m, const float *weights, float *displacement) {
     size_t width = 3 * (size_t)m->vertices, j;
     int k;
-    for (j = 0; j < width; j++) {
-        float s = 0;
-        for (k = 0; k < m->basis_size; k++) s += weights[k] * m->basis[(size_t)k * width + j];
-        displacement[j] = s;
+    for (j = 0; j < width; j++) displacement[j] = 0;
+    for (k = 0; k < m->basis_size; k++) {
+        const float w = weights[k], *row = m->basis + (size_t)k * width;
+        for (j = 0; j < width; j++) displacement[j] += w * row[j];
     }
 }
 """#
