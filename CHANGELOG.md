@@ -29,6 +29,7 @@
   and Swift runtimes compute the displacement row by row (same sums, one pass through the basis); fewer allocations in
   the contact search and checkpoint I/O.
 - **Clip export** uses the current `AVAssetWriter` input receiver API (no deprecation warnings).
+- **Model files encode deterministically** (sorted header keys); the format is unchanged.
 - `ViewportGeometry` and `ViewportBody` (picking, the orbit camera, boundary loops, the mirror map, posing) moved into
   NeuralClothKit with tests; the app's models have their own test target.
 - **Body shape input:** project schema 2 holds extra body shapes with the garment refitted to each, and model v3 takes
