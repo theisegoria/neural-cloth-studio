@@ -24,6 +24,7 @@ mkdir -p "$STAGE/Command Line Tool" "$STAGE/Samples"
 ditto "$PRODUCTS/neural-cloth" "$STAGE/Command Line Tool/neural-cloth"
 cp Samples/Shirt.glb Samples/make_sample_shirt.py "$STAGE/Samples/"
 cp LICENSE "$STAGE/LICENSE.txt"
+cp NOTICE "$STAGE/NOTICE.txt"
 ln -s /Applications "$STAGE/Applications"
 
 for target in "$STAGE/Neural Cloth Studio.app" "$STAGE/Command Line Tool/neural-cloth"; do
