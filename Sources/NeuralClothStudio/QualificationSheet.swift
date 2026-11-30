@@ -56,7 +56,7 @@ struct QualificationSheet: View {
                         .keyboardShortcut(".", modifiers: .command)
                 } else {
                     Button(run == nil ? "Run" : "Run Again") { studio.qualifyCurrent(frameStride: frameStride) }
-                        .buttonStyle(.glassProminent)
+                        .glassButton(prominent: true)
                         .keyboardShortcut(.defaultAction)
                         .disabled(doc == nil)
                 }

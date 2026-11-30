@@ -25,16 +25,41 @@ func terms(membrane: Double, bending: Double, gravity: Double, collision: Double
                 .environment(studio)
                 .environment(sounds ?? AppSounds(directory: nil, output: RecordingOutput(), defaults: temporaryDefaults(), systemUISounds: { true }))
                 .tint(Theme.accent)
+                .environment(\.drawsGlass, false)
                 .frame(width: size.width, height: size.height)
                 .background(Color(nsColor: .windowBackgroundColor))
                 .environment(\.colorScheme, dark ? .dark : .light)
-            let host = NSHostingView(rootView: root)
-            host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-            host.frame = CGRect(origin: .zero, size: size)
-            host.layoutSubtreeIfNeeded()
-            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-            host.cacheDisplay(in: host.bounds, to: rep)
-            let png = try #require(rep.representation(using: .png, properties: [:]))
+            let png: Data
+            if ProcessInfo.processInfo.environment["NCS_RENDER_MODE"] == "image" {
+                let renderer = ImageRenderer(content: root)
+                renderer.scale = 2
+                let image = try #require(renderer.cgImage)
+                png = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+            } else if ProcessInfo.processInfo.environment["NCS_RENDER_MODE"] == "layer" {
+                let host = NSHostingView(rootView: root)
+                host.wantsLayer = true
+                host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                host.frame = CGRect(origin: .zero, size: size)
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                CATransaction.flush()
+                let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2,
+                                                        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                                        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+                rep.size = size
+                let context = try #require(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+                context.scaleBy(x: 2, y: 2)
+                host.layer?.render(in: context)
+                png = try #require(rep.representation(using: .png, properties: [:]))
+            } else {
+                let host = NSHostingView(rootView: root)
+                host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                host.frame = CGRect(origin: .zero, size: size)
+                host.layoutSubtreeIfNeeded()
+                let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                png = try #require(rep.representation(using: .png, properties: [:]))
+            }
             #expect(png.count > 1_000)
             if let folder = Self.folder {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -91,6 +116,7 @@ func terms(membrane: Double, bending: Double, gravity: Double, collision: Double
         try render("panel-results", TrainingPanel(expanded: .constant(true)).padding(), size: CGSize(width: 520, height: 320), studio: trained)
 
         let training = try studio()
+        training.update { $0.training.staticSteps = 20_000; $0.training.dynamicSteps = 20_000 }
         let doc = try #require(training.current)
         var job = TrainingJob(documentID: doc.id, name: doc.project.name, baseProject: doc.project, overrides: .init(),
                               appliesToDocument: true, checkpoint: training.newCheckpointURL())
@@ -134,6 +160,9 @@ func terms(membrane: Double, bending: Double, gravity: Double, collision: Double
                        job(.waiting, .init(fabric: .silk), progress: 0), job(.failed("Loss became non-finite at step 3125"), .init(basisSize: 256), progress: 3_100)]
         studio.runningJob = studio.jobs[1].id; studio.isTraining = true; studio.lastStepsPerSecond = 52
         try render("queue-typical", QueueWindow(), size: CGSize(width: 760, height: 540), studio: studio)
+        // List rows draw only in a window; the rows themselves, stacked:
+        try render("queue-rows", VStack(spacing: 0) { ForEach(studio.jobs) { JobRow(job: $0).padding(.horizontal); Divider() } }.padding(.vertical),
+                   size: CGSize(width: 760, height: 300), studio: studio)
     }
 
     @Test func garmentCheckSheet() async throws {

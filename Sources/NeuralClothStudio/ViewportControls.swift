@@ -24,7 +24,7 @@ struct ViewportControls: View {
                     }
                     .help(state.isPainting ? "Stop painting pins" : "Paint pinned vertices on the garment")
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .labelStyle(.iconOnly)
                 if state.isPainting { paintTools }
             }
@@ -136,7 +136,7 @@ struct ViewportControls: View {
         .font(.callout)
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .glassEffect(.regular, in: .capsule)
+        .glassSurface(.capsule)
     }
 
     /// The slider runs over a logarithmic radius so millimetre brushes stay easy to set.

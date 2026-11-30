@@ -81,9 +81,9 @@ struct TrainingJob: Identifiable, Sendable {
     var totalSteps: Int { let t = project.training; return t.staticSteps + t.dynamicSteps }
     var stepsDone: Int {
         guard let p = progress else { return state == .finished ? totalSteps : 0 }
-        return p.step + (p.phase == .dynamics ? project.training.staticSteps : 0)
+        return min(p.step + (p.phase == .dynamics ? project.training.staticSteps : 0), totalSteps)
     }
-    var fraction: Double { Double(stepsDone) / Double(max(totalSteps, 1)) }
+    var fraction: Double { min(Double(stepsDone) / Double(max(totalSteps, 1)), 1) }
 }
 
 /// Runs one training job on a background thread. The app uses `metal` (MPSGraph on the GPU); tests stand in a CPU fake.

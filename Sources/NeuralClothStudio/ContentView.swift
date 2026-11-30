@@ -105,9 +105,9 @@ struct Sidebar: View {
                     Button { OpenPanels.importScene(studio) } label: {
                         Label("Import glTF", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     Button { OpenPanels.open(studio) } label: { Image(systemName: "folder") }
-                        .buttonStyle(.glass)
+                        .glassButton()
                         .help("Open a project, scene or model (⌘O)")
                         .accessibilityLabel("Open")
                 }
@@ -221,7 +221,8 @@ struct WelcomeView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
-            if studio.isImporting { ProgressView("Reading scene…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20)) }
+            .onStage()
+            if studio.isImporting { ProgressView("Reading scene…").padding(24).glassSurface(.rect(cornerRadius: Theme.Radius.card)) }
         }
         .navigationTitle("Welcome")
     }
@@ -248,9 +249,9 @@ struct DropZone: View {
             GlassEffectContainer(spacing: 10) {
                 HStack(spacing: 10) {
                     Button { OpenPanels.importScene(studio) } label: { Label("Import glTF…", systemImage: "square.and.arrow.down") }
-                        .buttonStyle(.glassProminent)
+                        .glassButton(prominent: true)
                     Button { OpenPanels.open(studio) } label: { Label("Open Project…", systemImage: "folder") }
-                        .buttonStyle(.glass)
+                        .glassButton()
                 }
                 .controlSize(.extraLarge)
             }
@@ -262,7 +263,7 @@ struct DropZone: View {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .strokeBorder(.white.opacity(0.22), style: StrokeStyle(lineWidth: 1.5, dash: [8, 6]))
         }
-        .glassEffect(.clear, in: .rect(cornerRadius: 28))
+        .glassSurface(.rect(cornerRadius: 28), clear: true)
     }
 }
 
@@ -281,7 +282,7 @@ struct Step: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
+        .glassSurface(.rect(cornerRadius: 22))
     }
 }
 
@@ -308,7 +309,7 @@ struct SampleCard: View {
         .buttonStyle(.plain)
         .accessibilityLabel(title)
         .accessibilityIdentifier("sample-card-\(id)")
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+        .glassSurface(.rect(cornerRadius: 22), interactive: true)
     }
 }
 
@@ -343,7 +344,7 @@ struct RecentProjectsCard: View {
             }
         }
         .padding(Theme.Space.regular + Theme.Space.tight)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.card))
+        .glassSurface(.rect(cornerRadius: Theme.Radius.card))
     }
 }
 

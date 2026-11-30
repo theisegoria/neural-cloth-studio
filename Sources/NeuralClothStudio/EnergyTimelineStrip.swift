@@ -30,7 +30,7 @@ struct EnergyTimelineStrip: View {
                     Label("Next Worst Frame", systemImage: "arrow.forward.to.line")
                 }
                 .labelStyle(.iconOnly)
-                .buttonStyle(.glass)
+                .glassButton()
                 .buttonBorderShape(.circle)
                 .disabled(timeline == nil)
                 .help("Jump to the next frame with the highest garment energy (⌘G)")
@@ -39,7 +39,7 @@ struct EnergyTimelineStrip: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .frame(minWidth: 260, idealWidth: 640, maxWidth: 760)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .glassSurface(.rect(cornerRadius: 18))
         .task(id: studio.timelineKey) { await studio.loadTimeline() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Energy timeline")

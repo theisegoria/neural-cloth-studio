@@ -72,7 +72,7 @@ struct ImportSheet: View {
                     studio.finishImport(p)
                     dismiss()
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
                 .disabled(pending.options.body == pending.options.garment)
             }

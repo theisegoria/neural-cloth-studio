@@ -21,7 +21,7 @@ struct QueueWindow: View {
                     Text("Add a job to train an open project, with a different fabric, basis size or schedule if you like. Jobs run one after another.")
                 } actions: {
                     Button("Add Job…") { adding = true }
-                        .buttonStyle(.glassProminent)
+                        .glassButton(prominent: true)
                         .disabled(studio.documents.isEmpty)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -122,7 +122,7 @@ private struct QueueHeader: View {
         if summary.active > 0 {
             VStack(alignment: .leading, spacing: Theme.Space.tight) {
                 HStack {
-                    Text(summary.paused > 0 ? "Queue paused" : "Training \(summary.active) job(s)").font(.headline)
+                    Text(summary.paused > 0 ? "Queue paused" : "Training ^[\(summary.active) job](inflect: true)").font(.headline)
                     Spacer()
                     Text(verbatim: summary.eta.map { String(localized: "About \(DurationText.short($0)) left") } ?? String(localized: "Measuring speed…"))
                         .font(.callout).foregroundStyle(.secondary).monospacedDigit()
@@ -137,7 +137,7 @@ private struct QueueHeader: View {
     }
 }
 
-private struct JobRow: View {
+struct JobRow: View {
     @Environment(StudioModel.self) private var studio
     let job: TrainingJob
 
@@ -166,11 +166,11 @@ private struct JobRow: View {
                     HStack(spacing: 6) {
                         if job.canResume {
                             Button("Resume") { studio.resume(job.id) }
-                                .buttonStyle(.glass).controlSize(.small)
+                                .glassButton().controlSize(.small)
                                 .help("Continue training from the last checkpoint")
                         }
                         Button("Open") { studio.openResult(job.id) }
-                            .buttonStyle(.glass).controlSize(.small)
+                            .glassButton().controlSize(.small)
                             .help("Open the result as a new project")
                     }
                 }
@@ -181,11 +181,11 @@ private struct JobRow: View {
                         Button("Stop") { studio.stopTraining() }
                             .help("Stop training and keep the model so far")
                     }
-                    .buttonStyle(.glass).controlSize(.small)
+                    .glassButton().controlSize(.small)
                 }
                 if job.state == .paused {
                     Button("Resume") { studio.resumeQueue() }
-                        .buttonStyle(.glassProminent).controlSize(.small)
+                        .glassButton(prominent: true).controlSize(.small)
                         .help("Continue from the checkpoint")
                 }
             }
@@ -332,7 +332,7 @@ private struct AddJobSheet: View {
                         staticSteps: overrideSteps ? staticSteps : nil, dynamicSteps: overrideSteps ? dynamicSteps : nil))
                     dismiss()
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
                 .disabled(doc == nil)
             }

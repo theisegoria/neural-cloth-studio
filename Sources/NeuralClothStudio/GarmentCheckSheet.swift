@@ -127,7 +127,7 @@ struct GarmentCheckSheet: View {
                 Button(run?.isClean == false ? "Train Anyway" : "Train") {
                     studio.startTraining(); dismiss()
                 }
-                .buttonStyle(.glassProminent)
+                .glassButton(prominent: true)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!(run?.result?.canTrain ?? false) || (studio.isTraining && studio.trainingDocument == studio.selection))
                 .help(run?.result?.canTrain == false ? "Fix the errors first" : "Train neural cloth for this garment")
@@ -162,8 +162,12 @@ private struct GarmentCheckStatus: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Theme.Space.hairline) {
                     Text(errors > 0 ? "Fix before training" : warnings > 0 ? "Ready, with warnings" : "Ready to train").font(.headline)
-                    Text(errors > 0 ? "\(errors) problem(s) would spoil training." : warnings > 0 ? "\(warnings) finding(s) are worth reading first." : "No problems found.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    Group {
+                        if errors > 0 { Text("^[\(errors) problem](inflect: true) would spoil training.") }
+                        else if warnings > 0 { Text("^[\(warnings) finding](inflect: true) worth reading first.") }
+                        else { Text("No problems found.") }
+                    }
+                    .font(.callout).foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -186,7 +190,7 @@ private struct IssueRow: View {
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let fix = issue.fix {
                     Button { apply(fix) } label: { Label("Fix Winding", systemImage: "arrow.triangle.2.circlepath") }
-                        .buttonStyle(.glass).controlSize(.small)
+                        .glassButton().controlSize(.small)
                         .padding(.top, Theme.Space.tight)
                         .help("Rewind the triangles as described; Undo puts them back")
                 }

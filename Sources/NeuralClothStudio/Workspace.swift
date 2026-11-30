@@ -17,22 +17,23 @@ struct Workspace: View {
             StudioBackdrop()
             ClothViewport(state: viewport)
                 .ignoresSafeArea()
-            VStack(spacing: 14) {
+            VStack(spacing: Theme.Space.medium) {
                 HStack(alignment: .top) {
                     if !studio.notes.isEmpty { NotesBanner() }
                     Spacer(minLength: 12)
                     ViewportControls(state: viewport)
                 }
                 Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: 14) {
+                HStack(alignment: .bottom, spacing: Theme.Space.medium) {
                     TrainingPanel(expanded: $panelExpanded)
                     Spacer(minLength: 0)
                 }
                 TransportBar()
                 EnergyTimelineStrip()
             }
-            .padding(18)
-            if studio.isImporting { ProgressView("Building project…").padding(24).glassEffect(.regular, in: .rect(cornerRadius: 20)) }
+            .padding(Theme.Space.regular)
+            .onStage()
+            if studio.isImporting { ProgressView("Building project…").padding(24).glassSurface(.rect(cornerRadius: Theme.Radius.card)) }
         }
         .onChange(of: studio.previewShape, initial: true) { _, shape in viewport.shapeIndex = shape }
         .task { await scriptedSnapshot() }
@@ -67,7 +68,7 @@ struct Workspace: View {
                         .help("Checking the garment before training")
                 } else {
                     Button { studio.requestTraining() } label: { Label("Train", systemImage: "brain") }
-                        .buttonStyle(.glassProminent)
+                        .glassButton(prominent: true)
                         .disabled(doc == nil)
                         .help(studio.isTraining ? "Queue training for this garment (⌘R)" : "Check the garment, then train neural cloth for it (⌘R)")
                 }
@@ -144,7 +145,7 @@ struct TransportBar: View {
                 Button { studio.isPlaying.toggle() } label: {
                     Image(systemName: studio.isPlaying ? "pause.fill" : "play.fill").frame(width: 22, height: 22)
                 }
-                .buttonStyle(.glass)
+                .glassButton()
                 .buttonBorderShape(.circle)
                 .keyboardShortcut(.space, modifiers: [])
                 .help(studio.isPlaying ? "Pause (Space)" : "Play (Space)")
@@ -176,7 +177,7 @@ struct TransportBar: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 9)
-                .glassEffect(.regular, in: .capsule)
+                .glassSurface(.capsule)
                 .glassEffectID("timeline", in: glass)
 
                 Picker("Overlay", selection: $studio.heatMap) {
@@ -186,13 +187,13 @@ struct TransportBar: View {
                 .labelsHidden()
                 .fixedSize()
                 .padding(.horizontal, 10).padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
+                .glassSurface(.capsule)
                 .accessibilityLabel("Overlay")
                 .help("Colour the garment by stretch or by contact with the body (⌥⌘1 to ⌥⌘3)")
 
                 Toggle(isOn: $studio.showBody) { Image(systemName: "figure.arms.open").frame(width: 22, height: 22) }
                     .toggleStyle(.button)
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .buttonBorderShape(.circle)
                     .accessibilityLabel("Show body")
                     .help("Show the body (⌘B)")
@@ -229,7 +230,7 @@ struct TrainingPanel: View {
                 Button { withThemeAnimation { expanded.toggle() } } label: {
                     Image(systemName: expanded ? "chevron.down" : "chevron.up").frame(width: 16, height: 16)
                 }
-                .buttonStyle(.glass).buttonBorderShape(.circle)
+                .glassButton().buttonBorderShape(.circle)
                 .help(expanded ? "Collapse" : "Expand")
                 .accessibilityLabel(expanded ? "Collapse training panel" : "Expand training panel")
             }
@@ -253,7 +254,7 @@ struct TrainingPanel: View {
         }
         .padding(Theme.Space.regular + Theme.Space.tight)
         .frame(minWidth: 300, idealWidth: Theme.Size.trainingPanelWidth, maxWidth: Theme.Size.trainingPanelWidth, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.panel))
+        .glassSurface(.rect(cornerRadius: Theme.Radius.panel))
     }
 
     private func symbol(_ doc: StudioDocument?, mine: Bool, paused: Bool) -> String {
@@ -320,7 +321,7 @@ struct TrainingProgressView: View {
                 Spacer(minLength: 0)
                 QueueSummaryLabel()
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .controlSize(.small)
         }
     }
@@ -332,7 +333,7 @@ struct TrainingProgressView: View {
             ProgressView(value: min(value, Double(max(total, 1))), total: Double(max(total, 1))).tint(tint)
             HStack(spacing: Theme.Space.tight) {
                 Text(title)
-                Text(verbatim: "· \(Int(value).formatted()) / \(total.formatted())").monospacedDigit()
+                Text(verbatim: "· \(Int(min(value, Double(total))).formatted()) / \(total.formatted())").monospacedDigit()
             }
             .font(.caption).foregroundStyle(.secondary)
         }
@@ -408,10 +409,10 @@ struct PausedView: View {
             if !job.history.isEmpty { LossChart(history: job.history, height: 120) }
             HStack(spacing: Theme.Space.small) {
                 Button { studio.resumeQueue() } label: { Label("Resume", systemImage: "play.fill") }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                     .help("Continue from the checkpoint, exactly where it stopped")
                 Button(role: .destructive) { studio.cancel(job.id) } label: { Label("Cancel", systemImage: "xmark") }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .help("Discard this run")
                 Spacer(minLength: 0)
                 if let eta = studio.eta(for: job) {
@@ -453,9 +454,9 @@ struct UntrainedView: View {
             .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon).monospacedDigit()
             HStack(spacing: Theme.Space.small) {
                 Button { studio.requestTraining() } label: { Label("Train Neural Cloth", systemImage: "brain").frame(maxWidth: .infinity) }
-                    .buttonStyle(.glassProminent)
+                    .glassButton(prominent: true)
                 Button { studio.checkGarment() } label: { Label("Check", systemImage: "stethoscope") }
-                    .buttonStyle(.glass)
+                    .glassButton()
                     .help("Check the garment without training (⇧⌘K)")
             }
             .controlSize(.large)
@@ -499,7 +500,7 @@ struct ResultsView: View {
                 Button { studio.requestTraining() } label: { Label("Retrain", systemImage: "arrow.clockwise") }
                     .disabled(studio.isTraining && studio.trainingDocument == document.id)
             }
-            .buttonStyle(.glass)
+            .glassButton()
             .padding(.top, 4)
         }
     }
@@ -556,7 +557,7 @@ struct NotesBanner: View {
         }
         .font(.callout)
         .padding(.horizontal, 16).padding(.vertical, 10)
-        .glassEffect(.regular, in: .capsule)
+        .glassSurface(.capsule)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
