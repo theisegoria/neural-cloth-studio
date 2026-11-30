@@ -179,7 +179,10 @@ extension NeuralClothModel {
     public func encoded() throws -> Data {
         var data = Data(Self.magic)
         func u32(_ v: UInt32) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
-        let json = try JSONEncoder().encode(header)
+        // Sorted keys: the same model always encodes to the same bytes (JSONEncoder's key order is otherwise unspecified,
+        // which made two encodings of one model differ now and then). Readers don't depend on key order.
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
+        let json = try encoder.encode(header)
         u32(header.version); u32(UInt32(json.count)); data.append(json)
         func floats(_ f: [Float]) { f.withUnsafeBytes { data.append(contentsOf: $0) } }
         for l in staticLayers { floats(l.weights); floats(l.bias) }

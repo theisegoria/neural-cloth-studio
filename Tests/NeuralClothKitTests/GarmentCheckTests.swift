@@ -229,3 +229,14 @@ import Testing
         #expect(posed.body == plain.body)
     }
 }
+
+@Suite struct ModelEncodingTests {
+    /// The header's JSON keys are sorted, so one model always encodes to the same bytes (it didn't always: the
+    /// unsorted encoder made `dryRunIsDeterministic` fail now and then).
+    @Test func encodingIsByteStable() throws {
+        let model = try randomModel(for: DemoProject.make(segments: 6, rings: 6, seconds: 1))
+        let first = try model.encoded()
+        for _ in 0..<50 { #expect(try model.encoded() == first) }
+        #expect(try NeuralClothModel(data: first) == model)
+    }
+}
