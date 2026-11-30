@@ -157,4 +157,4 @@ Version 1 and 2 files still load. `neural-cloth migrate` lifts v2 to v3 with zer
 output is unchanged for every shape. A v1 file has no gravity input or provenance and has to be retrained.
 
 ## Licence
-MIT. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Releases before 1 December 2026 were MIT.
