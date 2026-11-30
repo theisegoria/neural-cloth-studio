@@ -1,6 +1,36 @@
 # Changelog
 
 ## Unreleased
+- **Licence:** the project is now under the Apache License 2.0 (it was MIT); releases before 1 December 2026 stay MIT.
+  The app's credits and copyright line say so.
+- **Winding guard on import:** the body's faces are turned outward (consistently across shared edges, then each piece
+  by its volume), so contact normals point out of the body. An inside-out body used to pull the garment inside it. The
+  garment's winding is made consistent but never turned inside out. Import notes say what changed, and also flag a
+  garment without UVs and a scene that isn't in metres.
+- **Check Garment:** validation, body and garment winding (with a one-click, undoable fix), non-manifold garment edges,
+  scale, where the garment sits, and a CPU dry run, each finding with what to do about it. Train runs it first and
+  trains at once when it is clean (Settings > Training turns this off). Library: `GarmentCheck`, `MeshWinding`.
+- **Training queue:** Pause holds the queue and keeps the running job's checkpoint; Resume continues it in place. Cancel
+  All, overall progress with the time left for every job, elapsed time per job, and the loss curve kept across Pause.
+- **Loss chart:** decimated to the lowest and highest value per bucket, so long runs stay quick to draw and spikes stay
+  visible.
+- **UI sounds:** cues for import, training started, finished and failed, a finished queue, a passed or failed
+  qualification, a finished export and errors, played from `Resources/Sounds/<cue>.caf`. They follow the system's
+  interface sound setting until set in Settings > Sounds (on/off and volume), are debounced, play once per queue rather
+  than per job, and stay silent while a clip records.
+- **Errors** say what happened and offer the fix as a button; a recent project that has moved is dropped with a clear
+  message; recent projects appear on the welcome screen.
+- **Look:** a deep indigo accent that lifts in dark appearance, design tokens for spacing and radii, a dark stage for
+  everything floating over the viewport, tabbed Settings, and a default window that fits a 1440 x 900 screen.
+- **Pin overlay** keeps the plain fabric's colour on free vertices (it rendered paler).
+- **Qualify** reports frame by frame from the library, builds each body's contact search once and measures frames in
+  parallel: `ClothInputQualification.evaluate(_:frameStride:chunk:shouldContinue:frame:)`.
+- **Faster on the CPU:** training batches are packed straight into GPU buffers on the prefetch thread; the generated C
+  and Swift runtimes compute the displacement row by row (same sums, one pass through the basis); fewer allocations in
+  the contact search and checkpoint I/O.
+- **Clip export** uses the current `AVAssetWriter` input receiver API (no deprecation warnings).
+- `ViewportGeometry` and `ViewportBody` (picking, the orbit camera, boundary loops, the mirror map, posing) moved into
+  NeuralClothKit with tests; the app's models have their own test target.
 - **Body shape input:** project schema 2 holds extra body shapes with the garment refitted to each, and model v3 takes
   bone length and radius per shape joint as inputs. Training measures each body against its own graded rest.
 - **Gravity corpus:** a sequence can carry its own gravity, in both the features and the energy.
