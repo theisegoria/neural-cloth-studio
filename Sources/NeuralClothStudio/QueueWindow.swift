@@ -26,6 +26,7 @@ struct QueueWindow: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
+                QueueHeader()
                 List(selection: $selection) {
                     Section("Jobs") {
                         ForEach(studio.jobs) { job in
@@ -47,6 +48,19 @@ struct QueueWindow: View {
         .navigationTitle("Training Queue")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
+                if studio.queuePaused || studio.jobs.contains(where: { $0.state == .paused }) {
+                    Button { studio.resumeQueue() } label: { Label("Resume", systemImage: "play.fill") }
+                        .keyboardShortcut("p", modifiers: [.command, .option])
+                        .help("Resume the queue from the paused job's checkpoint (⌥⌘P)")
+                } else {
+                    Button { studio.pauseQueue() } label: { Label("Pause", systemImage: "pause.fill") }
+                        .disabled(!studio.isTraining)
+                        .keyboardShortcut("p", modifiers: [.command, .option])
+                        .help("Pause the queue: the running job saves a checkpoint and nothing else starts (⌥⌘P)")
+                }
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItemGroup(placement: .primaryAction) {
                 Button { adding = true } label: { Label("Add Job", systemImage: "plus") }
                     .disabled(studio.documents.isEmpty)
                     .keyboardShortcut("n", modifiers: [.command, .option])
@@ -61,15 +75,18 @@ struct QueueWindow: View {
                         .keyboardShortcut(.downArrow, modifiers: [.command, .option])
                         .help("Run this job later (⌥⌘↓)")
                     Button { studio.cancel(id) } label: { Label("Cancel Job", systemImage: "xmark.circle") }
-                        .disabled(job.state != .waiting && job.state != .running)
+                        .disabled(!job.isActive)
                         .keyboardShortcut(.delete, modifiers: [.command])
                         .help("Cancel this job and discard its result (⌘⌫)")
                 }
             }
-            ToolbarItem(placement: .secondaryAction) {
+            ToolbarItemGroup(placement: .secondaryAction) {
                 Button { studio.clearFinishedJobs() } label: { Label("Clear Finished", systemImage: "trash") }
-                    .disabled(!studio.jobs.contains { $0.state != .waiting && $0.state != .running })
+                    .disabled(!studio.jobs.contains { !$0.isActive })
                     .help("Remove finished, failed and cancelled jobs")
+                Button(role: .destructive) { studio.cancelAll() } label: { Label("Cancel All", systemImage: "xmark.circle") }
+                    .disabled(!studio.jobs.contains(where: \.isActive))
+                    .help("Cancel every job that hasn't finished")
             }
         }
         .sheet(isPresented: $adding) { AddJobSheet() }
@@ -86,10 +103,36 @@ struct QueueWindow: View {
             Button("Move Up") { studio.moveJob(job.id, by: -1) }
             Button("Move Down") { studio.moveJob(job.id, by: 1) }
         }
-        if job.state == .waiting || job.state == .running {
+        if job.state == .running {
+            Button("Pause Queue") { studio.pauseQueue() }
+        }
+        if job.isActive {
             Button("Cancel Job", role: .destructive) { studio.cancel(job.id) }
         } else {
             Button("Remove", role: .destructive) { studio.removeJob(job.id) }
+        }
+    }
+}
+
+/// Overall progress of the queue and the time left for all of it.
+private struct QueueHeader: View {
+    @Environment(StudioModel.self) private var studio
+    var body: some View {
+        let summary = studio.queueSummary
+        if summary.active > 0 {
+            VStack(alignment: .leading, spacing: Theme.Space.tight) {
+                HStack {
+                    Text(summary.paused > 0 ? "Queue paused" : "Training \(summary.active) job(s)").font(.headline)
+                    Spacer()
+                    Text(verbatim: summary.eta.map { String(localized: "About \(DurationText.short($0)) left") } ?? String(localized: "Measuring speed…"))
+                        .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                }
+                ProgressView(value: summary.fraction)
+                    .tint(summary.paused > 0 ? Color.secondary : Theme.accent)
+                Text("\(summary.stepsDone.formatted()) of \(summary.stepsTotal.formatted()) steps").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .padding(.horizontal, Theme.Space.large).padding(.vertical, Theme.Space.medium)
+            .accessibilityElement(children: .combine)
         }
     }
 }
@@ -111,8 +154,9 @@ private struct JobRow: View {
                     }
                 }
                 Text(verbatim: job.overrides.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if job.state == .running {
+                if job.state == .running || job.state == .paused {
                     ProgressView(value: job.fraction).controlSize(.small)
+                        .tint(job.state == .paused ? Color.secondary : Theme.accent)
                 }
             }
             Spacer(minLength: 8)
@@ -131,9 +175,18 @@ private struct JobRow: View {
                     }
                 }
                 if job.state == .running {
-                    Button("Stop") { studio.stopTraining() }
-                        .buttonStyle(.glass).controlSize(.small)
-                        .help("Stop training and keep the model so far")
+                    HStack(spacing: Theme.Space.tight) {
+                        Button("Pause") { studio.pauseQueue() }
+                            .help("Pause and keep the checkpoint; Resume continues exactly")
+                        Button("Stop") { studio.stopTraining() }
+                            .help("Stop training and keep the model so far")
+                    }
+                    .buttonStyle(.glass).controlSize(.small)
+                }
+                if job.state == .paused {
+                    Button("Resume") { studio.resumeQueue() }
+                        .buttonStyle(.glassProminent).controlSize(.small)
+                        .help("Continue from the checkpoint")
                 }
             }
         }
@@ -147,6 +200,7 @@ private struct JobRow: View {
         case .waiting: Image(systemName: "clock").foregroundStyle(.secondary)
         case .running: Image(systemName: "brain").foregroundStyle(.tint).symbolEffect(.pulse)
         case .finished: Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+        case .paused: Image(systemName: "pause.circle.fill").foregroundStyle(.secondary)
         case .cancelled: Image(systemName: "xmark.circle").foregroundStyle(.secondary)
         case .failed: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
@@ -162,9 +216,15 @@ private struct JobRow: View {
             let done = job.fraction.formatted(.percent.precision(.fractionLength(0)))
             if let eta = studio.eta(for: job) { return String(localized: "\(done) · \(Self.duration(eta)) left") }
             return done
+        case .paused:
+            let done = job.fraction.formatted(.percent.precision(.fractionLength(0)))
+            return String(localized: "Paused at \(done)")
         case .finished:
-            let took = (job.started.flatMap { s in job.ended.map { $0.timeIntervalSince(s) } }).map(Self.duration) ?? ""
-            return String(localized: "Done in \(took)")
+            if job.stepsDone < job.totalSteps {
+                let done = job.fraction.formatted(.percent.precision(.fractionLength(0)))
+                return String(localized: "Stopped at \(done)")
+            }
+            return String(localized: "Done in \(Self.duration(job.elapsed))")
         case .cancelled: return String(localized: "Cancelled")
         case .failed(let message): return message
         }

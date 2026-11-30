@@ -69,6 +69,17 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "NeuralClothStudioTests"
+               BuildableName = "NeuralClothStudioTests"
+               BlueprintName = "NeuralClothStudioTests"
+               ReferencedContainer = "container:.">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "E627F4C3829877FF88CDB594"
                BuildableName = "NeuralClothStudioUITests.xctest"
                BlueprintName = "NeuralClothStudioUITests"

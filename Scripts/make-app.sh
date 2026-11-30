@@ -10,6 +10,10 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN/NeuralClothStudio" "$APP/Contents/MacOS/Neural Cloth Studio"
 cp "$BIN/neural-cloth" build/neural-cloth
 cp Sources/NeuralClothStudio/Resources/* docs/BRING_YOUR_OWN_GARMENT.md "$APP/Contents/Resources/"
+# UI sound cues (Resources/Sounds/<cue>.caf or .wav); none yet is fine, the cues are then silent.
+mkdir -p "$APP/Contents/Resources/Sounds"
+sounds=(Resources/Sounds/*.(caf|wav)(N))
+(( ${#sounds} )) && cp $sounds "$APP/Contents/Resources/Sounds/"
 # Liquid Glass app icon: Icon Composer document -> asset catalog (layered icon) + Finder .icns.
 xcrun actool Resources/NeuralClothStudio.icon --compile "$APP/Contents/Resources" --platform macosx \
   --minimum-deployment-target 27.0 --app-icon NeuralClothStudio --target-device mac \

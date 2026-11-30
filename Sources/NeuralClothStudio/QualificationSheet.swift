@@ -74,8 +74,8 @@ struct QualificationSheet: View {
             let panel = NSSavePanel()
             panel.nameFieldStringValue = String(localized: "\(run.projectName) qualification.json")
             panel.allowedContentTypes = [.json]
-            if panel.runModal() == .OK, let url = panel.url { try data.write(to: url, options: .atomic) }
-        } catch { studio.errorMessage = "\(error)" }
+            if panel.runModal() == .OK, let url = panel.url { try data.write(to: url, options: .atomic); studio.cue(.exportComplete) }
+        } catch { studio.errorMessage = String(localized: "The receipt couldn't be saved: \(String(describing: error))") }
     }
 }
 

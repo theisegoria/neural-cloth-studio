@@ -262,12 +262,15 @@ final class ViewportScene {
         heatMaterial.roughness = 0.8
         heatMaterial.faceCulling = .none
         heat = heatMaterial
+        // The pin overlay keeps the fabric's own tint and sheen. Its strip is white where vertices are free, so free cloth
+        // is tint x 1: exactly the plain fabric, whatever colour space the texture is sampled in (the strip used to
+        // carry the fabric blue itself, which rendered paler than the tint). Pinned vertices are dark in the base and
+        // glow pin orange.
         var pins = cloth
-        pins.sheen = nil
         if let t = Self.pinTextures() {
-            pins.baseColor = .init(tint: .white, texture: .init(t.base))
+            pins.baseColor = .init(tint: cloth.baseColor.tint, texture: .init(t.base))
             pins.emissiveColor = .init(color: .white, texture: .init(t.emissive))
-            pins.emissiveIntensity = 0.6
+            pins.emissiveIntensity = 1
         }
         pinned = pins
         var ghostMaterial = PhysicallyBasedMaterial()
@@ -658,10 +661,12 @@ final class ViewportScene {
         }
     }
 
-    /// Fabric blue on the left half of u, pin orange on the right: a vertex at u 0.25 is free, at 0.75 pinned.
+    /// White (the fabric tint shows through) on the left half of u, dark under a pin-orange glow on the right: a vertex
+    /// at u 0.25 is free, at 0.75 pinned.
     static func pinTextures() -> (base: TextureResource, emissive: TextureResource)? {
-        let free = SIMD3<Float>(0.17, 0.36, 0.86), pin = SIMD3<Float>(1.0, 0.56, 0.12)
-        guard let base = strip(256, { $0 < 128 ? free : pin }), let glow = strip(256, { $0 < 128 ? .zero : pin * 0.8 }) else { return nil }
+        let pin = SIMD3<Float>(1.0, 0.56, 0.12)
+        guard let base = strip(256, { $0 < 128 ? SIMD3(repeating: 1) : SIMD3(repeating: 0.08) }),
+              let glow = strip(256, { $0 < 128 ? .zero : pin * 0.85 }) else { return nil }
         return (base, glow)
     }
 

@@ -16,7 +16,10 @@ struct ContentView: View {
             if studio.current != nil { Workspace() } else { WelcomeView() }
         }
         .sheet(item: $studio.pendingImport) { pending in ImportSheet(pending: pending) }
-        .alert("Neural Cloth Studio", isPresented: Binding(get: { studio.errorMessage != nil }, set: { if !$0 { studio.errorMessage = nil } })) {
+        .alert("Something Went Wrong", isPresented: Binding(get: { studio.errorMessage != nil }, set: { if !$0 { studio.errorMessage = nil } })) {
+            if let fix = studio.errorFix {
+                Button(fix.title) { ErrorFixes.apply(fix, studio: studio) }
+            }
             Button("OK", role: .cancel) {}
         } message: { Text(verbatim: studio.errorMessage ?? "") }
         .dropDestination(for: URL.self) { urls, _ in
@@ -204,6 +207,8 @@ struct WelcomeView: View {
                     }
                     .frame(maxWidth: 820)
 
+                    if !studio.recents.isEmpty { RecentProjectsCard().frame(maxWidth: 820) }
+
                     HStack(spacing: 14) {
                         SampleCard(id: "Demo Sleeve", title: "Demo Sleeve", detail: "A two-bone arm in a loose sleeve. Pre-trained, so you can compare at once.",
                                    symbol: "hand.wave") { studio.addDemo() }
@@ -304,6 +309,53 @@ struct SampleCard: View {
         .accessibilityLabel(title)
         .accessibilityIdentifier("sample-card-\(id)")
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 22))
+    }
+}
+
+/// Recent projects on the welcome screen: the quickest way back to work.
+struct RecentProjectsCard: View {
+    @Environment(StudioModel.self) private var studio
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.small) {
+            HStack {
+                Label("Recent Projects", systemImage: "clock").font(.headline).foregroundStyle(.white)
+                Spacer()
+                Button("Clear") { studio.clearRecents() }.buttonStyle(.link).foregroundStyle(.white.opacity(0.7))
+                    .help("Forget the recent projects (the files stay where they are)")
+            }
+            ForEach(studio.recents.prefix(5), id: \.self) { url in
+                Button { studio.openProject(url) } label: {
+                    HStack(spacing: Theme.Space.medium) {
+                        Image(systemName: "folder.fill").foregroundStyle(.tint).frame(width: Theme.Size.rowIcon)
+                        VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                            Text(verbatim: url.deletingPathExtension().lastPathComponent).foregroundStyle(.white)
+                            Text(verbatim: url.deletingLastPathComponent().path(percentEncoded: false).replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                                .font(.caption).foregroundStyle(.white.opacity(0.6)).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "arrow.right.circle.fill").foregroundStyle(.white.opacity(0.45))
+                    }
+                    .padding(.vertical, Theme.Space.tight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Open \(url.deletingPathExtension().lastPathComponent)"))
+            }
+        }
+        .padding(Theme.Space.regular + Theme.Space.tight)
+        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.card))
+    }
+}
+
+/// What the error alert's fix buttons do.
+@MainActor enum ErrorFixes {
+    static func apply(_ fix: ErrorFix, studio: StudioModel) {
+        switch fix {
+        case .openGarmentGuide:
+            if let guide = Bundle.main.url(forResource: "BRING_YOUR_OWN_GARMENT", withExtension: "md") { NSWorkspace.shared.open(guide) }
+        case .checkGarment:
+            studio.checkGarment()
+        }
     }
 }
 

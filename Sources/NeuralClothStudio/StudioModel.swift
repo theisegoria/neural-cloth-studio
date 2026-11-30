@@ -20,11 +20,6 @@ struct StudioDocument: Identifiable, Hashable {
     func hash(into h: inout Hasher) { h.combine(id) }
 }
 
-struct LossSample: Identifiable {
-    let id = UUID()
-    let step: Int, phase: TrainingPhase, term: String, value: Double
-}
-
 /// A glTF file being imported: its contents and the user's choices in the import sheet.
 struct PendingImport: Identifiable {
     let id = UUID()
@@ -108,12 +103,21 @@ final class StudioModel {
     var pendingImport: PendingImport?
     var isImporting = false
     var notes: [String] = []
-    var errorMessage: String?
+    /// Shown in an alert. Setting it plays the error cue, unless the caller already played a more specific one.
+    var errorMessage: String? {
+        didSet {
+            if errorMessage == nil { errorFix = nil }
+            if errorMessage != nil, errorMessage != oldValue, !quietError { cue(.error) }
+        }
+    }
+    /// The fix the error alert offers as a button, when there is one.
+    var errorFix: ErrorFix?
+    @ObservationIgnored private var quietError = false
     // Training. The running queue job mirrors its state here for the training panel.
     var isTraining = false
     var trainingDocument: StudioDocument.ID?
     var progress: TrainingProgress?
-    var history: [LossSample] = []
+    var history = LossHistory()
     var trainingStarted: Date?
     var isEvaluating = false
     var jobs: [TrainingJob] = []
@@ -122,13 +126,28 @@ final class StudioModel {
     var lastStepsPerSecond: Double?
     var stopRequested = StopBox()
     var isEvaluatingJob = false
+    /// Pause holds the queue: no job starts until Resume.
+    var queuePaused = false
+    var queueSession = QueueSession()
+    /// Runs training jobs; tests replace it with a CPU fake.
+    @ObservationIgnored var trainingRunner = TrainingRunner.metal
+    // Garment check (the dry run before training).
+    var garmentCheck: GarmentCheckRun?
+    var showGarmentCheck = false
+    // Sound cues, silent while a clip records.
+    @ObservationIgnored let sounds: SoundPlaying
+    var isRecordingClip = false
     // Analysis caches, keyed by document revision.
     var timelines: [EnergyTimelineKey: EnergyTimeline] = [:]
     var timelineInFlight: EnergyTimelineKey?
     var qualification: QualificationRun?
 
     private(set) var recents: [URL] = []
-    private static let recentsKey = "NCSRecentProjects"
+    static let recentsKey = "NCSRecentProjects"
+    static let recentsLimit = 8
+    @ObservationIgnored let defaults: UserDefaults
+    /// Where training jobs write their checkpoints (Application Support; tests use a temporary folder).
+    @ObservationIgnored var checkpointDirectory = StudioModel.defaultCheckpointDirectory
     static let modelFileName = "model.nclothmodel"
     private var coalescing: (key: String, document: StudioDocument.ID, at: Date)?
 
@@ -143,11 +162,27 @@ final class StudioModel {
         return i
     }
 
-    init() {
-        Self.pruneCheckpoints()
-        recents = (UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? [])
+    /// `defaults` holds the recent projects; tests pass their own suite. `pruneCheckpoints` is off in tests.
+    init(sounds: SoundPlaying = SilentSounds(), defaults: UserDefaults = .standard, pruneCheckpoints: Bool = true) {
+        self.sounds = sounds; self.defaults = defaults
+        if pruneCheckpoints { Self.pruneCheckpoints() }
+        recents = (defaults.stringArray(forKey: Self.recentsKey) ?? [])
             .map { URL(fileURLWithPath: $0) }.filter { FileManager.default.fileExists(atPath: $0.path) }
     }
+
+    /// Plays a cue, except while a clip records.
+    func cue(_ cue: SoundCue) {
+        guard !isRecordingClip else { return }
+        sounds.play(cue)
+    }
+
+    /// Shows an error with a fix the alert offers as a button.
+    func fail(_ message: String, fix: ErrorFix?) {
+        errorMessage = message; errorFix = fix
+    }
+
+    /// Runs `body` without the error cue (the caller plays its own).
+    func quietly(_ body: () -> Void) { quietError = true; body(); quietError = false }
 
     // MARK: Documents
 
@@ -204,7 +239,14 @@ final class StudioModel {
                 if let note = upgrade.note { notes = [note]; doc.isEdited = upgrade.model != model }
             }
             add(doc); noteRecent(url)
-        } catch { errorMessage = "\(error)" }
+        } catch {
+            if !FileManager.default.fileExists(atPath: url.path) {
+                forgetRecent(url)
+                errorMessage = String(localized: "\(url.lastPathComponent) isn't where it was. It may have been moved, renamed or deleted; open it from its new place with File > Open.")
+            } else {
+                errorMessage = String(localized: "\(url.lastPathComponent) couldn't be opened: \(String(describing: error))")
+            }
+        }
     }
 
     func beginImport(_ url: URL) {
@@ -215,19 +257,19 @@ final class StudioModel {
                 let summary = try await Task.detached { try GLTFImporter.inspect(url) }.value
                 let file = url.lastPathComponent
                 guard let body = summary.suggestedBody else {
-                    errorMessage = String(localized: "\(file) has no skinned mesh to use as the body. Export the character with its armature.")
+                    fail(String(localized: "\(file) has no skinned mesh to use as the body. Export the character with its armature."), fix: .openGarmentGuide)
                     return
                 }
                 guard let garment = summary.suggestedGarment else {
-                    errorMessage = String(localized: "\(file) needs a second mesh for the garment.")
+                    fail(String(localized: "\(file) needs a second mesh for the garment."), fix: .openGarmentGuide)
                     return
                 }
                 guard !summary.clips.isEmpty else {
-                    errorMessage = String(localized: "\(file) has no animations. Export at least one action with the armature.")
+                    fail(String(localized: "\(file) has no animations. Export at least one action with the armature."), fix: .openGarmentGuide)
                     return
                 }
                 pendingImport = PendingImport(url: url, summary: summary, options: GLTFImportOptions(body: body, garment: garment))
-            } catch { errorMessage = "\(error)" }
+            } catch { fail(String(localized: "\(url.lastPathComponent) couldn't be read: \(String(describing: error))"), fix: .openGarmentGuide) }
         }
     }
 
@@ -239,7 +281,8 @@ final class StudioModel {
                 let result = try await Task.detached { try GLTFImporter.importProject(from: pending.url, options: pending.options) }.value
                 add(StudioDocument(url: nil, project: result.project, source: pending.url.lastPathComponent, isEdited: true))
                 notes = result.notes
-            } catch { errorMessage = "\(error)" }
+                cue(.import)
+            } catch { fail(String(localized: "\(pending.url.lastPathComponent) couldn't be imported: \(String(describing: error))"), fix: .openGarmentGuide) }
         }
     }
 
@@ -297,7 +340,7 @@ final class StudioModel {
 
     func exportModel(to url: URL) {
         guard let model = current?.model else { return }
-        do { try model.encoded().write(to: url, options: .atomic) } catch { errorMessage = "\(error)" }
+        do { try model.encoded().write(to: url, options: .atomic); cue(.exportComplete) } catch { errorMessage = "\(error)" }
     }
 
     func exportGLTF(to url: URL, baked: Bool) {
@@ -307,6 +350,7 @@ final class StudioModel {
             do {
                 let data = try await Task.detached { try GLTFExporter.export(project: doc.project, model: model) }.value
                 try data.write(to: url, options: .atomic)
+                cue(.exportComplete)
             } catch { errorMessage = "\(error)" }
         }
     }
@@ -330,7 +374,7 @@ final class StudioModel {
         guard doc.project != before.project else { return }
         if doc.project.garment != before.project.garment || doc.project.training != before.project.training || doc.project.material != before.project.material {
             doc.model = nil; doc.evaluation = nil; showNeural = false
-        } else if doc.project.sequences != before.project.sequences || doc.project.shapes != before.project.shapes {
+        } else if doc.project.sequences != before.project.sequences || doc.project.shapes != before.project.shapes || doc.project.body != before.project.body {
             doc.evaluation = nil
         }
         doc.isEdited = true; doc.revision += 1; current = doc
@@ -369,12 +413,18 @@ final class StudioModel {
         if let undo { register(inverse, for: id, undo: undo, action: action) }
     }
 
-    func clearRecents() { recents = []; UserDefaults.standard.removeObject(forKey: Self.recentsKey) }
+    func clearRecents() { recents = []; defaults.removeObject(forKey: Self.recentsKey) }
 
-    private func noteRecent(_ url: URL) {
+    /// Puts a project first in the recent list (at most `recentsLimit`, no duplicates).
+    func noteRecent(_ url: URL) {
         recents = [url] + recents.filter { $0.standardizedFileURL != url.standardizedFileURL }
-        recents = Array(recents.prefix(8))
-        UserDefaults.standard.set(recents.map(\.path), forKey: Self.recentsKey)
+        recents = Array(recents.prefix(Self.recentsLimit))
+        defaults.set(recents.map(\.path), forKey: Self.recentsKey)
+    }
+
+    func forgetRecent(_ url: URL) {
+        recents.removeAll { $0.standardizedFileURL == url.standardizedFileURL }
+        defaults.set(recents.map(\.path), forKey: Self.recentsKey)
     }
 
     // MARK: Playback
@@ -424,6 +474,21 @@ final class StudioModel {
             isEvaluating = false
             if let i = documents.firstIndex(where: { $0.id == id }), documents[i].model == model { documents[i].evaluation = result }
             evaluateCurrent()          // the selection may have changed meanwhile
+        }
+    }
+}
+
+/// A fix the error alert can offer.
+enum ErrorFix: Equatable, Sendable {
+    /// Open "Bring Your Own Garment", which says how to export a body, a garment and animation.
+    case openGarmentGuide
+    /// Run the garment check, which names what is wrong and how to fix it.
+    case checkGarment
+
+    var title: String {
+        switch self {
+        case .openGarmentGuide: String(localized: "Open the Garment Guide")
+        case .checkGarment: String(localized: "Check Garment")
         }
     }
 }

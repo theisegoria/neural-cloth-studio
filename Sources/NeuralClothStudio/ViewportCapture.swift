@@ -1,8 +1,10 @@
 import AVFoundation
 import CoreGraphics
+import CoreVideo
 import Foundation
 import ImageIO
 import Metal
+import NeuralClothKit
 import RealityKit
 import UniformTypeIdentifiers
 
@@ -169,27 +171,33 @@ final class ViewportCapture {
             AVVideoCodecKey: hevc ? AVVideoCodecType.hevc : AVVideoCodecType.h264,
             AVVideoWidthKey: capture.width, AVVideoHeightKey: capture.height,
         ])
-        input.expectsMediaDataInRealTime = false
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+        guard writer.canAdd(input) else { throw CaptureError.writer("the video input was refused") }
+        // The receiver attaches the input; `append` waits until the encoder is ready for more.
+        let receiver = writer.inputPixelBufferReceiver(for: input, pixelBufferAttributes: nil)
+        var pool: CVPixelBufferPool?
+        let attributes: [String: Any] = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
             kCVPixelBufferWidthKey as String: capture.width, kCVPixelBufferHeightKey as String: capture.height,
-        ])
-        guard writer.canAdd(input) else { throw CaptureError.writer("the video input was refused") }
-        writer.add(input)
-        guard writer.startWriting() else { throw CaptureError.writer(writer.error?.localizedDescription ?? "cannot start") }
+            kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+        ]
+        CVPixelBufferPoolCreate(nil, nil, attributes as CFDictionary, &pool)
+        guard let pool else { throw CaptureError.writer("no pixel buffers") }
+        do { try writer.start() } catch { throw CaptureError.writer(writer.error?.localizedDescription ?? "cannot start: \(error)") }
         writer.startSession(atSourceTime: .zero)
         do {
             for (i, frame) in frames.enumerated() {
                 try Task.checkCancellation()
                 _ = try await capture.render(frame.0, state: state, camera: frame.1)
-                while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(4)) }
-                guard let pool = adaptor.pixelBufferPool else { throw CaptureError.writer(writer.error?.localizedDescription ?? "no pixel buffers") }
                 var buffer: CVPixelBuffer?
                 CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
                 guard let buffer else { throw CaptureError.writer("no pixel buffer") }
                 capture.copyPixels(into: buffer)
-                guard adaptor.append(buffer, withPresentationTime: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(fps))) else {
-                    throw CaptureError.writer(writer.error?.localizedDescription ?? "frame \(i) was refused")
+                // Handed over to the writer: this function never touches the buffer again (the pool recycles it).
+                nonisolated(unsafe) let filled = buffer
+                do {
+                    try await receiver.append(CVReadOnlyPixelBuffer(unsafeBuffer: filled), with: CMTime(value: CMTimeValue(i), timescale: CMTimeScale(fps)))
+                } catch {
+                    throw CaptureError.writer(writer.error?.localizedDescription ?? "frame \(i) was refused: \(error)")
                 }
                 progress?(Double(i + 1) / Double(frames.count))
             }
@@ -197,8 +205,8 @@ final class ViewportCapture {
             writer.cancelWriting()
             throw error
         }
-        input.markAsFinished()
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in writer.finishWriting { done.resume() } }
+        receiver.finish()
+        await writer.finishWriting()
         guard writer.status == .completed else { throw CaptureError.writer(writer.error?.localizedDescription ?? "status \(writer.status.rawValue)") }
     }
 

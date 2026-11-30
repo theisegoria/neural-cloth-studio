@@ -41,6 +41,10 @@ targets:
       - path: Resources/NeuralClothStudio.icon
         type: file
         buildPhase: resources
+      # UI sound cues, Sounds/<cue>.caf (see AppSounds.swift); a missing file is a silent cue.
+      - path: Resources/Sounds
+        type: folder
+        buildPhase: resources
       - path: docs/BRING_YOUR_OWN_GARMENT.md
         buildPhase: resources
     dependencies:
@@ -61,7 +65,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.developer-tools
-        NSHumanReadableCopyright: Copyright © 2026 Benjamin Haire. MIT licence.
+        NSHumanReadableCopyright: Copyright © 2026 Benjamin Haire. Apache License 2.0.
         NSHighResolutionCapable: true
         CFBundleDocumentTypes:
           - CFBundleTypeName: Neural Cloth Project
@@ -136,6 +140,7 @@ schemes:
       gatherCoverageData: false
       targets:
         - package: NeuralClothStudio/NeuralClothKitTests
+        - package: NeuralClothStudio/NeuralClothStudioTests
         - NeuralClothStudioUITests
     archive:
       config: Release

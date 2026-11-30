@@ -18,5 +18,7 @@ let package = Package(
         .executableTarget(name: "NeuralClothStudio", dependencies: ["NeuralClothKit"], exclude: ["Resources"],
                           swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(name: "NeuralClothKitTests", dependencies: ["NeuralClothKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
+        // The app's models (queue, sounds, history) and offscreen renders of its screens; no window opens.
+        .testTarget(name: "NeuralClothStudioTests", dependencies: ["NeuralClothStudio", "NeuralClothKit"], swiftSettings: [.swiftLanguageMode(.v6)]),
     ]
 )

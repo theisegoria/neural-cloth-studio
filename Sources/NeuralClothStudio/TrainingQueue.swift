@@ -36,6 +36,8 @@ struct TrainingOverrides: Hashable, Sendable {
 
 enum TrainingJobState: Equatable, Sendable {
     case waiting, running, finished, cancelled
+    /// Stopped with Pause: its checkpoint holds the run so far, and Resume continues it in place.
+    case paused
     case failed(String)
 }
 
@@ -51,7 +53,11 @@ struct TrainingJob: Identifiable, Sendable {
     let appliesToDocument: Bool
     var state = TrainingJobState.waiting
     var progress: TrainingProgress?
+    /// Every progress report of this run, kept across Pause and Resume.
+    var history = LossHistory()
     var started: Date?, ended: Date?
+    /// Seconds spent training, summed over runs (a paused job's clock stops).
+    var elapsed: TimeInterval = 0
     var model: NeuralClothModel?
     var evaluation: ClothEvaluation?
     var evaluationFailed = false
@@ -59,14 +65,17 @@ struct TrainingJob: Identifiable, Sendable {
     var awaitingEvaluation: Bool { state == .finished && model != nil && evaluation == nil && !evaluationFailed }
     /// Stopped with Cancel (discard) rather than Stop (keep the model so far).
     var discardOnStop = false
+    /// Stopped with Pause: keep the checkpoint and wait for Resume.
+    var pauseOnStop = false
     /// The checkpoint this run writes every few hundred steps and at the end; a stopped run resumes from it.
     var checkpoint: URL
     /// The checkpoint this run continues from, when it resumes an earlier one.
     var resumeFrom: URL?
     /// Stopped before its last step, with a checkpoint to continue from.
     var canResume: Bool {
-        state == .finished && stepsDone < totalSteps && FileManager.default.fileExists(atPath: checkpoint.path)
+        (state == .finished || state == .paused) && stepsDone < totalSteps && FileManager.default.fileExists(atPath: checkpoint.path)
     }
+    var isActive: Bool { state == .waiting || state == .running || state == .paused }
 
     var project: ClothProject { var p = baseProject; overrides.apply(to: &p); return p }
     var totalSteps: Int { let t = project.training; return t.staticSteps + t.dynamicSteps }
@@ -77,23 +86,59 @@ struct TrainingJob: Identifiable, Sendable {
     var fraction: Double { Double(stepsDone) / Double(max(totalSteps, 1)) }
 }
 
+/// Runs one training job on a background thread. The app uses `metal` (MPSGraph on the GPU); tests stand in a CPU fake.
+struct TrainingRunner: Sendable {
+    typealias Run = @Sendable (_ project: ClothProject, _ checkpoint: URL, _ resumeFrom: URL?,
+                               _ progress: @escaping @Sendable (TrainingProgress) -> Void,
+                               _ shouldContinue: @escaping @Sendable () -> Bool) throws -> NeuralClothModel
+    var run: Run
+
+    static let metal = TrainingRunner { project, checkpoint, resumeFrom, progress, shouldContinue in
+        let trainer = try NeuralClothTrainer(project: project)
+        return try trainer.train(reportInterval: 25, progress: progress, shouldContinue: shouldContinue,
+                                 checkpointURL: checkpoint, checkpointInterval: 500, resumeFrom: resumeFrom)
+    }
+}
+
+/// The queue at a glance: jobs still to do, overall progress and the time left for all of them.
+struct QueueSummary: Equatable {
+    var active = 0, paused = 0
+    var stepsDone = 0, stepsTotal = 0
+    var eta: Double?
+    var fraction: Double { Double(stepsDone) / Double(max(stepsTotal, 1)) }
+}
+
 extension StudioModel {
     var etaSeconds: Double? {
         guard let job = jobs.first(where: { $0.id == runningJob }) else { return nil }
         return eta(for: job)
     }
 
-    /// Remaining time: measured for the running job, estimated from the last rate for waiting ones.
+    /// Remaining time: measured for the running job, estimated from the last rate for waiting and paused ones.
     func eta(for job: TrainingJob) -> Double? {
+        let remaining = Double(max(job.totalSteps - job.stepsDone, 0))
         switch job.state {
         case .running:
             guard let p = job.progress, p.stepsPerSecond > 0 else { return nil }
-            return Double(max(job.totalSteps - job.stepsDone, 0)) / p.stepsPerSecond
-        case .waiting:
+            return remaining / p.stepsPerSecond
+        case .waiting, .paused:
             guard let rate = lastStepsPerSecond, rate > 0 else { return nil }
-            return Double(job.totalSteps) / rate
+            return remaining / rate
         default: return nil
         }
+    }
+
+    var queueSummary: QueueSummary {
+        var s = QueueSummary()
+        var eta = 0.0, known = true
+        for job in jobs where job.isActive {
+            s.active += 1
+            if job.state == .paused { s.paused += 1 }
+            s.stepsDone += job.stepsDone; s.stepsTotal += job.totalSteps
+            if let e = self.eta(for: job) { eta += e } else if job.stepsDone < job.totalSteps { known = false }
+        }
+        s.eta = s.active > 0 && known ? eta : nil
+        return s
     }
 
     /// The toolbar's Train: a one-job queue entry whose result becomes the current document's model.
@@ -108,32 +153,55 @@ extension StudioModel {
     func enqueue(_ documentID: StudioDocument.ID, overrides: TrainingOverrides, appliesToDocument: Bool = false) {
         guard let doc = documents.first(where: { $0.id == documentID }) else { return }
         jobs.append(TrainingJob(documentID: doc.id, name: doc.project.name, baseProject: doc.project, overrides: overrides,
-                                appliesToDocument: appliesToDocument, checkpoint: Self.newCheckpointURL()))
+                                appliesToDocument: appliesToDocument, checkpoint: newCheckpointURL()))
         runNextJob()
     }
 
     /// Continues a stopped job from its checkpoint as a new queue entry (same project, overrides and target).
+    /// A paused job resumes in place instead (`resumeQueue`).
     func resume(_ id: TrainingJob.ID) {
         guard let job = jobs.first(where: { $0.id == id }), job.canResume else { return }
+        if job.state == .paused { resumeQueue(); return }
         var next = TrainingJob(documentID: job.documentID, name: job.name, baseProject: job.baseProject, overrides: job.overrides,
-                               appliesToDocument: job.appliesToDocument, checkpoint: Self.newCheckpointURL())
+                               appliesToDocument: job.appliesToDocument, checkpoint: newCheckpointURL())
         next.resumeFrom = job.checkpoint
+        next.progress = job.progress; next.history = job.history; next.elapsed = job.elapsed
         jobs.append(next)
         runNextJob()
     }
 
+    /// Pause: the running job stops at its next step and writes its checkpoint; nothing else starts until Resume.
+    func pauseQueue() {
+        guard let i = jobs.firstIndex(where: { $0.id == runningJob }) else { queuePaused = true; return }
+        jobs[i].pauseOnStop = true
+        queuePaused = true
+        stopRequested.stop()
+    }
+
+    /// Resume: paused jobs continue from their checkpoints, in their places, and the queue runs again.
+    func resumeQueue() {
+        queuePaused = false
+        for i in jobs.indices where jobs[i].state == .paused {
+            jobs[i].state = .waiting
+            jobs[i].resumeFrom = jobs[i].checkpoint
+            jobs[i].checkpoint = newCheckpointURL()
+            jobs[i].pauseOnStop = false
+        }
+        runNextJob()
+    }
+
     /// Checkpoints live in Application Support; finished queues can leave them behind, so old ones are pruned at launch.
-    static var checkpointDirectory: URL {
+    static var defaultCheckpointDirectory: URL {
         URL.applicationSupportDirectory.appending(path: "Neural Cloth Studio/Checkpoints", directoryHint: .isDirectory)
     }
-    private static func newCheckpointURL() -> URL {
+    func newCheckpointURL() -> URL {
         try? FileManager.default.createDirectory(at: checkpointDirectory, withIntermediateDirectories: true)
         return checkpointDirectory.appending(path: "\(UUID().uuidString).nclothcheckpoint")
     }
     /// Removes checkpoints older than a week.
-    static func pruneCheckpoints() {
+    static func pruneCheckpoints(in directory: URL = defaultCheckpointDirectory) {
         let fm = FileManager.default
-        guard let files = try? fm.contentsOfDirectory(at: checkpointDirectory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
+        guard let files = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey]) else { return }
         let cutoff = Date.now.addingTimeInterval(-7 * 86_400)
         for f in files where ((try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .now) < cutoff {
             try? fm.removeItem(at: f)
@@ -143,14 +211,21 @@ extension StudioModel {
     /// Stop: ends the running job and keeps the model trained so far.
     func stopTraining() { stopRequested.stop() }
 
-    /// Cancel: a waiting job leaves the queue; the running one stops and its result is discarded.
+    /// Cancel: a waiting or paused job leaves the queue; the running one stops and its result is discarded.
     func cancel(_ id: TrainingJob.ID) {
         guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
         switch jobs[i].state {
-        case .waiting: jobs[i].state = .cancelled; jobs[i].ended = .now
+        case .waiting, .paused: jobs[i].state = .cancelled; jobs[i].ended = .now
         case .running: jobs[i].discardOnStop = true; stopRequested.stop()
         default: break
         }
+        if !jobs.contains(where: { $0.state == .paused }) && !isTraining { queuePaused = false }
+    }
+
+    /// Cancels every job that hasn't finished.
+    func cancelAll() {
+        for job in jobs where job.isActive { cancel(job.id) }
+        queuePaused = false
     }
 
     func removeJob(_ id: TrainingJob.ID) {
@@ -158,7 +233,7 @@ extension StudioModel {
         jobs.removeAll { $0.id == id }
     }
 
-    func clearFinishedJobs() { jobs.removeAll { $0.state != .waiting && $0.state != .running } }
+    func clearFinishedJobs() { jobs.removeAll { !$0.isActive } }
 
     /// Reorders waiting jobs (offsets into `jobs`); finished and running jobs keep their places.
     func moveJobs(from source: IndexSet, to destination: Int) {
@@ -183,18 +258,20 @@ extension StudioModel {
     }
 
     func runNextJob() {
-        guard !isTraining, let i = jobs.firstIndex(where: { $0.state == .waiting }) else { return }
+        guard !isTraining, !queuePaused, let i = jobs.firstIndex(where: { $0.state == .waiting }) else { return }
         let job = jobs[i], project = job.project, id = job.id, checkpoint = job.checkpoint, resumeFrom = job.resumeFrom
         jobs[i].state = .running; jobs[i].started = .now
         runningJob = id; isTraining = true; trainingDocument = job.documentID
-        history = []; progress = nil; errorMessage = nil; trainingStarted = .now
+        history = job.history; progress = job.progress; errorMessage = nil; trainingStarted = .now
+        if queueSession.started == 0 { cue(.trainingStarted) }
+        queueSession.started += 1
         let stop = StopBox(); stopRequested = stop
+        let runner = trainingRunner
         Task.detached(priority: .userInitiated) {
             do {
-                let trainer = try NeuralClothTrainer(project: project)
-                let model = try trainer.train(reportInterval: 25, progress: { p in
+                let model = try runner.run(project, checkpoint, resumeFrom, { p in
                     Task { @MainActor in self.record(p, job: id, project: project) }
-                }, shouldContinue: { !stop.isStopped }, checkpointURL: checkpoint, checkpointInterval: 500, resumeFrom: resumeFrom)
+                }, { !stop.isStopped })
                 await MainActor.run { self.finishJob(id, model: model, error: nil) }
             } catch {
                 await MainActor.run { self.finishJob(id, model: nil, error: error) }
@@ -203,31 +280,32 @@ extension StudioModel {
     }
 
     private func record(_ p: TrainingProgress, job: TrainingJob.ID, project: ClothProject) {
-        guard runningJob == job else { return }
+        guard runningJob == job, let i = jobs.firstIndex(where: { $0.id == job }) else { return }
         progress = p
         if p.stepsPerSecond > 0 { lastStepsPerSecond = p.stepsPerSecond }
-        if let i = jobs.firstIndex(where: { $0.id == job }) { jobs[i].progress = p }
-        let offset = p.phase == .dynamics ? project.training.staticSteps : 0
-        for (term, value) in [(String(localized: "Total"), p.loss), (String(localized: "Membrane"), p.membrane), (String(localized: "Bending"), p.bending),
-                              (String(localized: "Collision"), p.collision), (String(localized: "Inertia"), p.inertia)] {
-            history.append(LossSample(step: offset + p.step, phase: p.phase, term: term, value: Double(value)))
-        }
-        if let v = p.validation {
-            history.append(LossSample(step: offset + p.step, phase: p.phase, term: String(localized: "Validation"), value: Double(v)))
-        }
+        jobs[i].progress = p
+        jobs[i].history.append(p, staticSteps: project.training.staticSteps)
+        history = jobs[i].history
     }
 
-    private func finishJob(_ id: TrainingJob.ID, model: NeuralClothModel?, error: Error?) {
+    func finishJob(_ id: TrainingJob.ID, model: NeuralClothModel?, error: Error?) {
         isTraining = false; trainingDocument = nil; runningJob = nil
+        var failed = false
         if let i = jobs.firstIndex(where: { $0.id == id }) {
             jobs[i].ended = .now
+            if let started = jobs[i].started { jobs[i].elapsed += Date.now.timeIntervalSince(started) }
             if let error {
                 jobs[i].state = .failed("\(error)")
-                errorMessage = "\(error)"
+                failed = true
+                quietly { errorMessage = String(localized: "Training \(jobs[i].name) failed: \(String(describing: error))") }
+                errorFix = .checkGarment
             } else if jobs[i].discardOnStop {
                 jobs[i].state = .cancelled
+            } else if jobs[i].pauseOnStop, jobs[i].stepsDone < jobs[i].totalSteps {
+                jobs[i].state = .paused; jobs[i].model = model
             } else if let model {
                 jobs[i].state = .finished; jobs[i].model = model
+                if jobs[i].stepsDone >= jobs[i].totalSteps { queueSession.completed += 1 }
                 let job = jobs[i]
                 if job.appliesToDocument, let d = documents.firstIndex(where: { $0.id == job.documentID }) {
                     if documents[d].project == job.baseProject {
@@ -239,8 +317,14 @@ extension StudioModel {
                 }
             }
         }
+        if failed { cue(.trainingFailed) }
         evaluateJobs()
         runNextJob()
+        // The queue has drained: one cue for the whole run, never one per job while others remain.
+        if !isTraining, !jobs.contains(where: { $0.state == .waiting || $0.state == .paused }) {
+            if queueSession.completed > 0 { cue(queueSession.started > 1 ? .queueComplete : .trainingComplete) }
+            queueSession = QueueSession()
+        }
     }
 
     /// Measures finished jobs against plain skinning, one at a time, off the main actor.
@@ -263,4 +347,9 @@ extension StudioModel {
             evaluateCurrent()
         }
     }
+}
+
+/// Counts for the queue's sound cues since it was last idle.
+struct QueueSession: Equatable {
+    var started = 0, completed = 0
 }

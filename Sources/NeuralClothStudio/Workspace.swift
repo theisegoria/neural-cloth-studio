@@ -39,6 +39,7 @@ struct Workspace: View {
         .navigationTitle(doc?.project.name ?? "")
         .navigationSubtitle(subtitle(doc))
         .sheet(isPresented: $studio.showQualification) { QualificationSheet() }
+        .sheet(isPresented: $studio.showGarmentCheck) { GarmentCheckSheet() }
         .inspector(isPresented: $studio.showInspector) {
             InspectorView().inspectorColumnWidth(min: 290, ideal: 320, max: 420)
         }
@@ -56,13 +57,19 @@ struct Workspace: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if studio.isTraining && studio.trainingDocument == doc?.id {
+                    Button { studio.pauseQueue() } label: { Label("Pause", systemImage: "pause.fill") }
+                        .help("Pause training at the next step; Resume continues from the checkpoint")
                     Button { studio.stopTraining() } label: { Label("Stop", systemImage: "stop.fill") }
                         .help("Stop training and keep the model so far (⌘.)")
+                } else if studio.isCheckingBeforeTraining {
+                    Button {} label: { Label("Checking…", systemImage: "stethoscope") }
+                        .disabled(true)
+                        .help("Checking the garment before training")
                 } else {
-                    Button { studio.startTraining() } label: { Label("Train", systemImage: "brain") }
+                    Button { studio.requestTraining() } label: { Label("Train", systemImage: "brain") }
                         .buttonStyle(.glassProminent)
                         .disabled(doc == nil)
-                        .help(studio.isTraining ? "Queue training for this garment (⌘R)" : "Train neural cloth for this garment (⌘R)")
+                        .help(studio.isTraining ? "Queue training for this garment (⌘R)" : "Check the garment, then train neural cloth for it (⌘R)")
                 }
                 Button { openWindow(id: StudioWindows.queue) } label: { Label("Queue", systemImage: "list.number") }
                     .badge(studio.jobs.filter { $0.state == .waiting || $0.state == .running }.count)
@@ -81,9 +88,12 @@ struct Workspace: View {
                     Button("Export Turntable Clip…") { ViewportExportPanels.clip(studio, viewport, motion: .turntable()) }
                 } label: { Label("Export", systemImage: "square.and.arrow.up") }
                 .help("Save the project or export the result")
-                Button { studio.showQualification = true } label: { Label("Qualify", systemImage: "checkmark.shield") }
+                Menu {
+                    Button { studio.checkGarment() } label: { Label("Check Garment…", systemImage: "stethoscope") }
+                    Button { studio.showQualification = true } label: { Label("Qualify Inputs…", systemImage: "checkmark.shield") }
+                } label: { Label("Check", systemImage: "stethoscope") }
                     .disabled(doc == nil)
-                    .help("Check the garment clears the body in every frame (⌥⌘K)")
+                    .help("Check the garment before training (⇧⌘K), or qualify its clearance in every frame (⌥⌘K)")
                 Button { studio.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
                     .help("Show or hide the inspector (⌥⌘I)")
             }
@@ -201,55 +211,76 @@ struct TrainingPanel: View {
     var body: some View {
         let doc = studio.current
         let mine = studio.isTraining && studio.trainingDocument == doc?.id
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 10) {
-                Image(systemName: mine ? "brain" : doc?.model == nil ? "brain" : "checkmark.seal.fill")
+        let paused = doc.flatMap { d in studio.jobs.first { $0.documentID == d.id && $0.state == .paused } }
+        VStack(alignment: .leading, spacing: Theme.Space.regular) {
+            HStack(alignment: .center, spacing: Theme.Space.medium) {
+                Image(systemName: symbol(doc, mine: mine, paused: paused != nil))
                     .font(.title3)
-                    .foregroundStyle(doc?.model != nil && !mine ? AnyShapeStyle(.green) : AnyShapeStyle(.tint))
-                    .symbolEffect(.pulse, isActive: mine)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title(doc, mine: mine)).font(.headline)
-                    Text(status(doc, mine: mine)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(doc?.model != nil && !mine && paused == nil ? AnyShapeStyle(Theme.good) : AnyShapeStyle(.tint))
+                    .symbolEffect(.pulse, isActive: mine || studio.isCheckingBeforeTraining)
+                    .frame(width: Theme.Size.rowIcon)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Theme.Space.hairline) {
+                    Text(title(doc, mine: mine, paused: paused)).font(.headline)
+                    Text(status(doc, mine: mine, paused: paused)).font(.callout).foregroundStyle(.secondary).lineLimit(1).monospacedDigit()
                 }
-                Spacer(minLength: 12)
-                Button { withAnimation(.smooth) { expanded.toggle() } } label: {
+                Spacer(minLength: Theme.Space.medium)
+                Button { withThemeAnimation { expanded.toggle() } } label: {
                     Image(systemName: expanded ? "chevron.down" : "chevron.up").frame(width: 16, height: 16)
                 }
                 .buttonStyle(.glass).buttonBorderShape(.circle)
                 .help(expanded ? "Collapse" : "Expand")
                 .accessibilityLabel(expanded ? "Collapse training panel" : "Expand training panel")
             }
+            .accessibilityElement(children: .contain)
             if expanded {
-                if mine || (!studio.history.isEmpty && doc?.model == nil && studio.trainingDocument == nil) {
-                    TrainingProgressView()
-                } else if let doc, doc.model != nil {
-                    ResultsView(document: doc)
-                } else if let doc {
-                    UntrainedView(project: doc.project)
+                Group {
+                    if mine {
+                        TrainingProgressView()
+                    } else if let paused {
+                        PausedView(job: paused)
+                    } else if studio.isCheckingBeforeTraining {
+                        CheckingView()
+                    } else if let doc, doc.model != nil {
+                        ResultsView(document: doc)
+                    } else if let doc {
+                        UntrainedView(project: doc.project)
+                    }
                 }
+                .transition(.opacity)
             }
         }
-        .padding(18)
-        .frame(minWidth: 300, idealWidth: 470, maxWidth: 470, alignment: .leading)
-        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+        .padding(Theme.Space.regular + Theme.Space.tight)
+        .frame(minWidth: 300, idealWidth: Theme.Size.trainingPanelWidth, maxWidth: Theme.Size.trainingPanelWidth, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: Theme.Radius.panel))
     }
 
-    private func title(_ doc: StudioDocument?, mine: Bool) -> String {
+    private func symbol(_ doc: StudioDocument?, mine: Bool, paused: Bool) -> String {
+        if paused { return "pause.circle.fill" }
+        if studio.isCheckingBeforeTraining { return "stethoscope" }
+        return mine || doc?.model == nil ? "brain" : "checkmark.seal.fill"
+    }
+
+    private func title(_ doc: StudioDocument?, mine: Bool, paused: TrainingJob?) -> String {
         if mine { return studio.progress?.phase == .dynamics ? String(localized: "Training dynamics") : String(localized: "Training pose response") }
+        if paused != nil { return String(localized: "Training paused") }
+        if studio.isCheckingBeforeTraining { return String(localized: "Checking the garment") }
         if studio.isTraining { return String(localized: "Training another project") }
         return doc?.model == nil ? String(localized: "Not trained yet") : String(localized: "Neural cloth trained")
     }
 
-    private func status(_ doc: StudioDocument?, mine: Bool) -> String {
+    private func status(_ doc: StudioDocument?, mine: Bool, paused: TrainingJob?) -> String {
         if mine, let p = studio.progress {
             let rate = p.stepsPerSecond.formatted(.number.precision(.fractionLength(0)))
-            if let eta = studio.etaSeconds {
-                let left = Duration.seconds(eta).formatted(.units(allowed: [.minutes, .seconds], width: .narrow))
-                return String(localized: "\(rate) steps/s · \(left) left")
-            }
+            if let eta = studio.etaSeconds { return String(localized: "\(rate) steps/s · \(DurationText.short(eta)) left") }
             return String(localized: "\(rate) steps/s")
         }
         if mine { return String(localized: "Preparing frames…") }
+        if let paused {
+            return String(localized: "\(paused.stepsDone.formatted()) of \(paused.totalSteps.formatted()) steps · checkpoint saved")
+        }
+        if studio.isCheckingBeforeTraining { return String(localized: "Preparing training batches on the CPU…") }
         guard let doc else { return "" }
         if let e = doc.evaluation, e.skinned.total > 0 {
             let lower = (1 - e.neural.total / e.skinned.total).formatted(.percent.precision(.fractionLength(1)))
@@ -262,44 +293,144 @@ struct TrainingPanel: View {
     }
 }
 
+/// Short durations for status lines: "4 min 10 s", "1 h 5 min".
+enum DurationText {
+    static func short(_ seconds: Double) -> String {
+        Duration.seconds(max(seconds, 0)).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .narrow, maximumUnitCount: 2))
+    }
+}
+
 struct TrainingProgressView: View {
     @Environment(StudioModel.self) private var studio
 
     var body: some View {
-        let t = studio.jobs.first { $0.id == studio.runningJob }?.project.training ?? studio.current?.project.training
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                phaseBar("Pose response", phase: .statics, total: t?.staticSteps ?? 1, tint: .teal)
-                phaseBar("Dynamics", phase: .dynamics, total: t?.dynamicSteps ?? 1, tint: .orange)
+        let job = studio.jobs.first { $0.id == studio.runningJob }
+        let t = job?.project.training ?? studio.current?.project.training
+        VStack(alignment: .leading, spacing: Theme.Space.medium) {
+            HStack(spacing: Theme.Space.medium) {
+                phaseBar("Pose response", phase: .statics, total: t?.staticSteps ?? 1, tint: Theme.Chart.pose)
+                phaseBar("Dynamics", phase: .dynamics, total: t?.dynamicSteps ?? 1, tint: Theme.Chart.dynamics)
             }
-            Chart(studio.history) { sample in
-                LineMark(x: .value("Step", sample.step), y: .value("Energy (J)", sample.value))
-                    .foregroundStyle(by: .value("Term", sample.term))
-                    .interpolationMethod(.monotone)
+            LossChart(history: studio.history)
+            HStack(spacing: Theme.Space.small) {
+                Button { studio.pauseQueue() } label: { Label("Pause", systemImage: "pause.fill") }
+                    .help("Pause at the next step and keep the checkpoint; Resume continues exactly")
+                Button { studio.stopTraining() } label: { Label("Stop", systemImage: "stop.fill") }
+                    .help("Stop now and keep the model trained so far (⌘.)")
+                Spacer(minLength: 0)
+                QueueSummaryLabel()
             }
-            .chartYScale(type: .symmetricLog)
-            .chartForegroundStyleScale([String(localized: "Total"): Color.primary, String(localized: "Membrane"): .teal, String(localized: "Bending"): .purple,
-                                        String(localized: "Collision"): .red, String(localized: "Inertia"): .orange,
-                                        String(localized: "Validation"): .green])
-            .chartLegend(position: .bottom, spacing: 8)
-            .chartXAxisLabel(String(localized: "Step")).chartYAxisLabel(String(localized: "Energy per frame (J)"))
-            .frame(height: 170)
-            .overlay {
-                if studio.history.isEmpty { Text("Physics energies appear here as the network learns.").font(.callout).foregroundStyle(.secondary) }
-            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
         }
     }
 
     private func phaseBar(_ title: LocalizedStringKey, phase: TrainingPhase, total: Int, tint: Color) -> some View {
         let p = studio.progress
         let value: Double = p.map { $0.phase == phase ? Double($0.step) : ($0.phase == .dynamics && phase == .statics ? Double(total) : 0) } ?? 0
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Theme.Space.tight) {
             ProgressView(value: min(value, Double(max(total, 1))), total: Double(max(total, 1))).tint(tint)
-            HStack(spacing: 4) {
+            HStack(spacing: Theme.Space.tight) {
                 Text(title)
                 Text(verbatim: "· \(Int(value).formatted()) / \(total.formatted())").monospacedDigit()
             }
             .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text("\(Int(value).formatted()) of \(total.formatted()) steps"))
+    }
+}
+
+/// "2 more jobs · 14 min for the queue", when other jobs wait behind this one.
+struct QueueSummaryLabel: View {
+    @Environment(StudioModel.self) private var studio
+    var body: some View {
+        let summary = studio.queueSummary
+        if summary.active > 1 {
+            Label {
+                Text(summary.eta.map { String(localized: "\(summary.active - 1) more · \(DurationText.short($0)) in all") }
+                     ?? String(localized: "\(summary.active - 1) more in the queue"))
+                    .monospacedDigit()
+            } icon: { Image(systemName: "list.number") }
+            .font(.caption).foregroundStyle(.secondary)
+            .help("Jobs waiting in the training queue, and the time left for all of them")
+        }
+    }
+}
+
+/// The energies as the network learns: every term on one log scale, decimated so long runs stay quick to draw.
+struct LossChart: View {
+    let history: LossHistory
+    var height: CGFloat = Theme.Size.chartHeight
+
+    var body: some View {
+        let points = history.points(maxPerTerm: 160)
+        let terms = history.terms
+        Chart(points) { point in
+            LineMark(x: .value("Step", point.step), y: .value("Energy (J)", point.value))
+                .foregroundStyle(by: .value("Term", point.term.title))
+                .interpolationMethod(.linear)
+                .lineStyle(StrokeStyle(lineWidth: point.term == .total ? 2 : 1.25))
+        }
+        .chartYScale(type: .symmetricLog)
+        .chartForegroundStyleScale(domain: terms.map(\.title), range: terms.map(\.color))
+        .chartLegend(position: .bottom, spacing: Theme.Space.small)
+        .chartXAxisLabel(String(localized: "Step")).chartYAxisLabel(String(localized: "Energy per frame (J)"))
+        .frame(height: height)
+        .overlay {
+            if history.isEmpty {
+                Text("Physics energies appear here as the network learns.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Training energies")
+        .accessibilityValue(accessibilitySummary)
+    }
+
+    private var accessibilitySummary: Text {
+        guard let last = history.entries.last else { return Text("No reports yet") }
+        let total = Double(last.progress.loss)
+        return Text("Step \(last.step.formatted()), total \(ResultsView.energy(total)) per frame")
+    }
+}
+
+/// A paused job: where it stopped and how to continue.
+struct PausedView: View {
+    @Environment(StudioModel.self) private var studio
+    let job: TrainingJob
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Space.medium) {
+            ProgressView(value: job.fraction)
+                .accessibilityLabel("Training progress")
+                .accessibilityValue(Text(job.fraction.formatted(.percent.precision(.fractionLength(0)))))
+            if !job.history.isEmpty { LossChart(history: job.history, height: 120) }
+            HStack(spacing: Theme.Space.small) {
+                Button { studio.resumeQueue() } label: { Label("Resume", systemImage: "play.fill") }
+                    .buttonStyle(.glassProminent)
+                    .help("Continue from the checkpoint, exactly where it stopped")
+                Button(role: .destructive) { studio.cancel(job.id) } label: { Label("Cancel", systemImage: "xmark") }
+                    .buttonStyle(.glass)
+                    .help("Discard this run")
+                Spacer(minLength: 0)
+                if let eta = studio.eta(for: job) {
+                    Text("About \(DurationText.short(eta)) to go").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            .controlSize(.regular)
+        }
+    }
+}
+
+/// The garment check running before training starts.
+struct CheckingView: View {
+    @Environment(StudioModel.self) private var studio
+    var body: some View {
+        HStack(spacing: Theme.Space.medium) {
+            ProgressView().controlSize(.small)
+            Text("Validating the project and preparing real training batches before the GPU starts.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -309,19 +440,25 @@ struct UntrainedView: View {
     let project: ClothProject
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Theme.Space.medium) {
             Text(project.sequences.count == 1
                  ? "The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of the motion."
                  : "The network learns the garment's static drape, then its dynamics, by minimising stretch, bending, gravity, body collision and inertia over every frame of \(project.sequences.count) motions.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
+            HStack(spacing: Theme.Space.medium) {
                 Label("\(project.garment.vertices.count.formatted()) vertices", systemImage: "circle.grid.3x3")
                 Label("\(project.sequences.reduce(0) { $0 + $1.frameCount }.formatted()) frames", systemImage: "film")
                 Label("K = \(project.training.basisSize)", systemImage: "square.stack.3d.up")
             }
-            .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
-            Button { studio.startTraining() } label: { Label("Train Neural Cloth", systemImage: "brain").frame(maxWidth: .infinity) }
-                .buttonStyle(.glassProminent).controlSize(.large)
+            .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon).monospacedDigit()
+            HStack(spacing: Theme.Space.small) {
+                Button { studio.requestTraining() } label: { Label("Train Neural Cloth", systemImage: "brain").frame(maxWidth: .infinity) }
+                    .buttonStyle(.glassProminent)
+                Button { studio.checkGarment() } label: { Label("Check", systemImage: "stethoscope") }
+                    .buttonStyle(.glass)
+                    .help("Check the garment without training (⇧⌘K)")
+            }
+            .controlSize(.large)
         }
     }
 }
@@ -359,7 +496,7 @@ struct ResultsView: View {
                 Button { studio.heatMap = .penetration } label: { Label("Show Contact", systemImage: "hand.raised") }
                 Button { OpenPanels.exportGLTF(studio) } label: { Label("Export glTF", systemImage: "square.and.arrow.up") }
                 Spacer(minLength: 0)
-                Button { studio.startTraining() } label: { Label("Retrain", systemImage: "arrow.clockwise") }
+                Button { studio.requestTraining() } label: { Label("Retrain", systemImage: "arrow.clockwise") }
                     .disabled(studio.isTraining && studio.trainingDocument == document.id)
             }
             .buttonStyle(.glass)

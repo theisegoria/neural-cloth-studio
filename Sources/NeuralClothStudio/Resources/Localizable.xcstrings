@@ -501,6 +501,16 @@
         }
       }
     },
+    "Apache License 2.0.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apache License 2.0。"
+          }
+        }
+      }
+    },
     "Areal density": {
       "localizations": {
         "ja": {
@@ -1607,16 +1617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "レザー"
-          }
-        }
-      }
-    },
-    "MIT licence.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "MIT ライセンス。"
           }
         }
       }

@@ -128,8 +128,9 @@ struct QualificationReceipt: Encodable {
 }
 
 /// Runs the library's `ClothInputQualification` (clearance of the skinned garment over every motion and
-/// body shape) one frame at a time, so it can report progress, stop early and name the worst frames.
-/// Each frame is qualified by the library itself on a one-frame copy of the motion; the results are merged.
+/// body shape) with its per-frame report, so it can show progress, stop early and name the worst frames.
+/// The library prepares each body once and measures frames in parallel; the merged result is exactly
+/// the whole-project qualification.
 @MainActor @Observable
 final class QualificationRun: Identifiable {
     enum Phase: Equatable { case running, finished, cancelled, failed(String) }
@@ -153,6 +154,9 @@ final class QualificationRun: Identifiable {
     var worst: [QualifiedFrame] { frames.sorted { $0.minimumSignedDistance < $1.minimumSignedDistance } }
     var failedFrames: Int { frames.filter { $0.failedSamples > 0 }.count }
 
+    /// Called once when the run finishes (not when it is stopped or fails): passed or not.
+    @ObservationIgnored var onFinish: ((Bool) -> Void)?
+
     init(document: StudioDocument, frameStride: Int) {
         self.document = document.id; revision = document.revision; projectName = document.project.name
         self.frameStride = max(frameStride, 1)
@@ -167,49 +171,26 @@ final class QualificationRun: Identifiable {
         let stride = frameStride, stop = stop
         Task.detached(priority: .userInitiated) { [weak self] in
             do {
-                try project.validate()
                 let names = [String(localized: "Base body")] + project.shapes.map(\.name)
-                var merged: ClothInputQualification?
+                let motions = project.sequences.map(\.name)
                 var batch: [QualifiedFrame] = []
                 var lastReport = Date.distantPast
-                for (v, variant) in project.variants.enumerated() {
-                    for (s, seq) in variant.sequences.enumerated() {
-                        for f in Swift.stride(from: 0, to: seq.frameCount, by: stride) {
-                            if stop.isStopped { await self?.end(.cancelled, merged: nil); return }
-                            var one = variant
-                            one.sequences = [Self.still(seq, frame: f, joints: variant.skeleton.count)]
-                            let q = try ClothInputQualification.evaluate(one, frameStride: 3)
-                            batch.append(QualifiedFrame(shape: v == 0 ? nil : v - 1, body: names[v], sequence: s, motion: seq.name, frame: f,
-                                                        minimumSignedDistance: q.minimumSignedDistance, failedSamples: q.failedSamples, samples: q.samples))
-                            if var m = merged {
-                                m.frames += q.frames; m.samples += q.samples; m.failedSamples += q.failedSamples
-                                m.minimumSignedDistance = min(m.minimumSignedDistance, q.minimumSignedDistance)
-                                merged = m
-                            } else { merged = q }
-                            if Date().timeIntervalSince(lastReport) > 0.1 {
-                                let out = batch; batch = []; lastReport = Date()
-                                await self?.report(out)
-                            }
-                        }
+                let merged = try ClothInputQualification.evaluate(project, frameStride: stride, shouldContinue: { !stop.isStopped }) { f in
+                    batch.append(QualifiedFrame(shape: f.variant == 0 ? nil : f.variant - 1, body: names[f.variant], sequence: f.sequence,
+                                                motion: motions[f.sequence], frame: f.frame, minimumSignedDistance: f.minimumSignedDistance,
+                                                failedSamples: f.failedSamples, samples: f.samples))
+                    if Date().timeIntervalSince(lastReport) > 0.1 {
+                        let out = batch; batch = []; lastReport = Date()
+                        Task { @MainActor [weak self] in self?.report(out) }
                     }
                 }
                 let out = batch
                 await self?.report(out)
-                await self?.end(.finished, merged: merged)
+                await self?.end(merged == nil ? .cancelled : .finished, merged: merged)
             } catch {
                 await self?.end(.failed("\(error)"), merged: nil)
             }
         }
-    }
-
-    /// Frame `frame` of `seq` held for three frames (the minimum a sequence may have); qualified with stride 3,
-    /// the library samples exactly that one pose.
-    nonisolated private static func still(_ seq: PoseSequence, frame f: Int, joints n: Int) -> PoseSequence {
-        let rotations = Array(seq.rotations[(f * n)..<((f + 1) * n)])
-        let translations = seq.translations.isEmpty ? [] : Array(seq.translations[(f * n)..<((f + 1) * n)])
-        return PoseSequence(name: seq.name, framesPerSecond: seq.framesPerSecond, rotations: rotations + rotations + rotations,
-                            rootTranslations: Array(repeating: seq.rootTranslations[f], count: 3),
-                            translations: translations.isEmpty ? [] : translations + translations + translations, gravity: seq.gravity)
     }
 
     private func report(_ batch: [QualifiedFrame]) {
@@ -218,6 +199,8 @@ final class QualificationRun: Identifiable {
 
     private func end(_ phase: Phase, merged: ClothInputQualification?) {
         self.phase = phase; result = merged
+        if let merged { done = max(done, merged.frames) }
+        if phase == .finished { onFinish?(merged?.passed ?? false) }
     }
 
     func receipt() -> QualificationReceipt? {
@@ -242,7 +225,9 @@ extension StudioModel {
     func qualifyCurrent(frameStride: Int = 1) {
         guard let doc = current else { return }
         qualification?.cancel()
-        qualification = QualificationRun(document: doc, frameStride: frameStride)
+        let run = QualificationRun(document: doc, frameStride: frameStride)
+        run.onFinish = { [weak self] passed in self?.cue(passed ? .qualifyPassed : .qualifyFailed) }
+        qualification = run
     }
 
     /// The run for the current document, if it is still for this revision.

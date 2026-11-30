@@ -10,8 +10,8 @@ import UniformTypeIdentifiers
         panel.allowedContentTypes = [.png]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         Task {
-            do { try await ViewportCapture.savePNG(studio: studio, state: state, to: url) }
-            catch { studio.errorMessage = "\(error)" }
+            do { try await ViewportCapture.savePNG(studio: studio, state: state, to: url); studio.cue(.exportComplete) }
+            catch { studio.errorMessage = String(localized: "The image couldn't be saved: \(String(describing: error))") }
         }
     }
 
@@ -21,11 +21,17 @@ import UniformTypeIdentifiers
         panel.allowedContentTypes = [.quickTimeMovie]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         studio.notes = [String(localized: "Rendering the clip…")]
+        studio.isRecordingClip = true          // no UI sounds while a clip records
         Task {
             do {
                 try await ViewportCapture.saveClip(studio: studio, state: state, motion: motion, to: url)
+                studio.isRecordingClip = false
                 studio.notes = [String(localized: "Saved \(url.lastPathComponent).")]
-            } catch { studio.errorMessage = "\(error)" }
+                studio.cue(.exportComplete)
+            } catch {
+                studio.isRecordingClip = false
+                studio.errorMessage = String(localized: "The clip couldn't be saved: \(String(describing: error))")
+            }
         }
     }
 }
