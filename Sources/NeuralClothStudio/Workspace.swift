@@ -369,6 +369,8 @@ struct QueueSummaryLabel: View {
 struct LossChart: View {
     let history: LossHistory
     var height: CGFloat = Theme.Size.chartHeight
+    /// Short charts (the paused panel) drop the legend and axis titles and keep three ticks per axis.
+    private var compact: Bool { height < 140 }
 
     var body: some View {
         let points = history.points(maxPerTerm: 160)
@@ -380,9 +382,13 @@ struct LossChart: View {
                 .lineStyle(StrokeStyle(lineWidth: point.term == .total ? 2 : 1.25))
         }
         .chartYScale(type: .symmetricLog)
+        .chartYAxis(compact ? .hidden : .automatic)
+        .chartXAxis { AxisMarks(values: .automatic(desiredCount: compact ? 3 : 5)) }
+        .chartXScale(domain: 0...max(history.lastStep ?? 1, 1))
         .chartForegroundStyleScale(domain: terms.map(\.title), range: terms.map(\.color))
+        .chartLegend(compact ? .hidden : .visible)
         .chartLegend(position: .bottom, spacing: Theme.Space.small)
-        .chartXAxisLabel(String(localized: "Step")).chartYAxisLabel(String(localized: "Energy per frame (J)"))
+        .chartXAxisLabel(compact ? "" : String(localized: "Step")).chartYAxisLabel(compact ? "" : String(localized: "Energy per frame (J)"))
         .frame(height: height)
         .overlay {
             if history.isEmpty {
