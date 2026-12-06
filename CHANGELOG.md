@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — prepared 7 December 2026 (not yet released or notarized)
 - **Licence:** the project is now under the Apache License 2.0 (it was MIT); releases before 1 December 2026 stay MIT.
   The app's credits and copyright line say so.
 - **Winding guard on import:** the body's faces are turned outward (consistently across shared edges, then each piece
