@@ -4,10 +4,13 @@
 # export the notarized, stapled app (the neural-cloth CLI is inside it, Contents/MacOS/neural-cloth) and
 # package it in a DMG with the samples, plus a SHA-256 file. Signing is automatic for team Q73Q75XA2B;
 # no certificate name or notary credentials appear here.
-#   Scripts/release.sh
+#   Scripts/release.sh [--signed-only]
+# --signed-only exports the Developer ID build locally without notarization (first launch: System Settings > Privacy & Security > Open Anyway).
 set -euo pipefail
 cd "${0:A:h}/.."
 TEAM=Q73Q75XA2B
+SIGNED_ONLY=0; [[ "${1:-}" == "--signed-only" ]] && SIGNED_ONLY=1
+DESTINATION_KIND=upload; (( SIGNED_ONLY )) && DESTINATION_KIND=export
 VERSION=$(sed -nE 's/^ *MARKETING_VERSION: *([0-9.]+).*/\1/p' project.yml | head -1)
 OUT=build/release; STAGE="$OUT/stage"; NAME="NeuralClothStudio-$VERSION-macOS"
 ARCHIVE="$OUT/Neural Cloth Studio.xcarchive"
@@ -24,7 +27,7 @@ cat > "$OUT/ExportOptions.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>method</key><string>developer-id</string>
-  <key>destination</key><string>upload</string>
+  <key>destination</key><string>$DESTINATION_KIND</string>
   <key>signingStyle</key><string>automatic</string>
   <key>teamID</key><string>$TEAM</string>
 </dict></plist>
@@ -32,6 +35,9 @@ PLIST
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OUT/ExportOptions.plist" \
   -exportPath "$OUT/upload" -allowProvisioningUpdates > "$OUT/export-upload.log" 2>&1 \
   || { tail -40 "$OUT/export-upload.log"; exit 1; }
+if (( SIGNED_ONLY )); then
+APP="$OUT/upload/Neural Cloth Studio.app"
+else
 echo "Uploaded for notarization; waiting for Apple."
 for attempt in {1..90}; do
   xcodebuild -exportNotarizedApp -archivePath "$ARCHIVE" -exportPath "$OUT/notarized" > "$OUT/export-notarized.log" 2>&1 && break
@@ -39,6 +45,7 @@ for attempt in {1..90}; do
   sleep 30
 done
 APP="$OUT/notarized/Neural Cloth Studio.app"
+fi
 
 for target in "$APP" "$APP/Contents/MacOS/neural-cloth"; do
   codesign --verify --strict --verbose=2 "$target"
@@ -46,9 +53,11 @@ for target in "$APP" "$APP/Contents/MacOS/neural-cloth"; do
   [[ "$details" == *"(runtime)"* ]] || { echo "no hardened runtime: $target" >&2; exit 1; }
   [[ "$details" == *"Authority=Developer ID Application"* ]] || { echo "not Developer ID signed: $target" >&2; exit 1; }
 done
+if (( ! SIGNED_ONLY )); then
 xcrun stapler validate "$APP"
 spctl --assess --type execute --verbose=4 "$APP" 2>&1 | grep -q 'Notarized Developer ID' \
   || { echo "Gatekeeper does not accept the app as notarized" >&2; exit 1; }
+fi
 [[ $(lipo -archs "$APP/Contents/MacOS/Neural Cloth Studio") == arm64 ]]
 "$APP/Contents/MacOS/neural-cloth" --help > /dev/null 2>&1 || "$APP/Contents/MacOS/neural-cloth" > /dev/null 2>&1 || true
 
@@ -57,8 +66,11 @@ mkdir -p "$STAGE/Samples"
 cp Samples/Shirt.glb Samples/make_sample_shirt.py "$STAGE/Samples/"
 cp LICENSE "$STAGE/LICENSE.txt"
 cp NOTICE "$STAGE/NOTICE.txt"
+(( SIGNED_ONLY )) && cat > "$STAGE/First Launch.txt" <<'TXT'
+This build is signed with a Developer ID but not notarized, so macOS blocks the first launch: open the app once, then choose System Settings > Privacy & Security > Open Anyway (one time only).
+TXT
 cat > "$STAGE/Command Line Tool.txt" <<'TXT'
-The neural-cloth command-line tool is inside the app, signed and notarized with it:
+The neural-cloth command-line tool is inside the app, signed with it:
 
   /Applications/Neural Cloth Studio.app/Contents/MacOS/neural-cloth
 
@@ -69,5 +81,5 @@ TXT
 ln -s /Applications "$STAGE/Applications"
 hdiutil create -volname "Neural Cloth Studio $VERSION" -srcfolder "$STAGE" -format UDZO -ov "$OUT/$NAME.dmg" > /dev/null
 (cd "$OUT" && shasum -a 256 "$NAME.dmg" > "$NAME.dmg.sha256")
-rm -rf "$STAGE" "$OUT/upload"
-echo "built $OUT/$NAME.dmg (Developer ID, notarized and stapled app)"
+rm -rf "$STAGE"
+echo "built $OUT/$NAME.dmg (Developer ID, $( (( SIGNED_ONLY )) && echo "signed only, not notarized" || echo "notarized and stapled app"))"

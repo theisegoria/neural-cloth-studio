@@ -36,7 +36,8 @@ The app opens with two samples: a demo sleeve that's already trained, and the sa
 Get the DMG from [Releases](https://github.com/theisegoria/neural-cloth-studio/releases/latest), open it and drag
 Neural Cloth Studio to Applications. The `neural-cloth` tool is inside the app
 (`Neural Cloth Studio.app/Contents/MacOS/neural-cloth`); link it onto your `PATH` as the DMG's *Command Line Tool.txt*
-shows. Requires macOS 27 on Apple silicon. Release builds are signed with a Developer ID and notarized by Apple.
+shows. Requires macOS 27 on Apple silicon. Release 2.0.0 is signed with a Developer ID but not notarized: on first launch macOS blocks it, so open it once, then choose
+System Settings > Privacy & Security > Open Anyway.
 
 ## Build from source
 Open `Neural Cloth Studio.xcodeproj` in Xcode 27 and run the **Neural Cloth Studio** scheme. Debug builds sign to run
@@ -48,6 +49,7 @@ screenshot tour. Without Xcode's IDE:
 Scripts/make-app.sh                                   # SwiftPM build of the app and the CLI into ./build
 swift test                                            # library tests
 Scripts/release.sh   # archive, Developer ID export, notarization with the Apple ID signed in to Xcode, DMG
+Scripts/release.sh --signed-only   # the same without notarization
 ```
 
 The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run

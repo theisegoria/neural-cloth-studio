@@ -1,6 +1,9 @@
 # Changelog
 
-## 2.0.0 — prepared 7 December 2026 (not yet released or notarized)
+## 2.0.0 — 2026-12-08
+- **Release:** built through the Xcode project with automatic signing; Developer ID signed, not notarized (first launch:
+  System Settings > Privacy & Security > Open Anyway). The `neural-cloth` tool now ships inside the app
+  (`Contents/MacOS/neural-cloth`), signed with it. `Scripts/release.sh --signed-only` builds this kind of DMG.
 - **Licence:** the project is now under the Apache License 2.0 (it was MIT); releases before 1 December 2026 stay MIT.
   The app's credits and copyright line say so.
 - **Winding guard on import:** the body's faces are turned outward (consistently across shared edges, then each piece
