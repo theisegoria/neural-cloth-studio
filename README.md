@@ -34,19 +34,20 @@ The app opens with two samples: a demo sleeve that's already trained, and the sa
 
 ## Download
 Get the DMG from [Releases](https://github.com/theisegoria/neural-cloth-studio/releases/latest), open it and drag
-Neural Cloth Studio to Applications. The `neural-cloth` tool is in the DMG's *Command Line Tool* folder; copy it to a
-folder on your `PATH`. Requires macOS 27 on Apple silicon. Release builds are signed with a Developer ID but not
-notarized: the first time, right-click the app in Applications and choose **Open**, then **Open** again.
+Neural Cloth Studio to Applications. The `neural-cloth` tool is inside the app
+(`Neural Cloth Studio.app/Contents/MacOS/neural-cloth`); link it onto your `PATH` as the DMG's *Command Line Tool.txt*
+shows. Requires macOS 27 on Apple silicon. Release builds are signed with a Developer ID and notarized by Apple.
 
 ## Build from source
-Open `Neural Cloth Studio.xcodeproj` in Xcode 27 and run the **Neural Cloth Studio** scheme. Debug and Release builds
-sign to run locally, so you don't need a team. The scheme also builds the CLI, and its tests run the library tests and
-a UI screenshot tour. Without Xcode's IDE:
+Open `Neural Cloth Studio.xcodeproj` in Xcode 27 and run the **Neural Cloth Studio** scheme. Debug builds sign to run
+locally; Release signing is automatic for the project's team, so to build your own Release set your team in Signing &
+Capabilities. The scheme also builds the CLI (embedded in the app), and its tests run the library tests and a UI
+screenshot tour. Without Xcode's IDE:
 
 ```sh
 Scripts/make-app.sh                                   # SwiftPM build of the app and the CLI into ./build
 swift test                                            # library tests
-Scripts/release.sh "Developer ID Application: NAME (TEAMID)" [--notary-profile PROFILE]   # signed DMG
+Scripts/release.sh   # archive, Developer ID export, notarization with the Apple ID signed in to Xcode, DMG
 ```
 
 The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run

@@ -1,7 +1,7 @@
 # XcodeGen spec for Neural Cloth Studio.xcodeproj (checked in; regenerate with `xcodegen generate`
 # after adding files or targets). The app and the CLI use NeuralClothKit from this package.
-# Debug and Release sign to run locally, so the project builds without a team; Scripts/release.sh
-# signs release builds with a Developer ID.
+# Signing is automatic with team Q73Q75XA2B (the Apple ID signed in to Xcode); Debug signs to run
+# locally. Scripts/release.sh archives and exports a Developer ID build that Xcode notarizes.
 name: Neural Cloth Studio
 options:
   bundleIdPrefix: io.github.theisegoria
@@ -18,13 +18,14 @@ settings:
     SWIFT_VERSION: '6.0'
     MACOSX_DEPLOYMENT_TARGET: '27.0'
     ARCHS: arm64
-    CODE_SIGN_STYLE: Manual
-    CODE_SIGN_IDENTITY: '-'
-    DEVELOPMENT_TEAM: ''
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    DEVELOPMENT_TEAM: Q73Q75XA2B
     DEAD_CODE_STRIPPING: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
     Debug:
+      CODE_SIGN_IDENTITY: '-'
       ENABLE_HARDENED_RUNTIME: NO
     Release:
       ENABLE_HARDENED_RUNTIME: YES
@@ -50,6 +51,12 @@ targets:
     dependencies:
       - package: NeuralClothStudio
         product: NeuralClothKit
+      # The CLI ships inside the app (Contents/MacOS/neural-cloth), so it is signed and notarized with it.
+      - target: NeuralClothCLI
+        embed: true
+        codeSign: true
+        copy:
+          destination: executables
     settings:
       base:
         PRODUCT_NAME: Neural Cloth Studio
@@ -116,6 +123,7 @@ targets:
       base:
         PRODUCT_NAME: neural-cloth
         PRODUCT_BUNDLE_IDENTIFIER: io.github.theisegoria.neural-cloth
+        SKIP_INSTALL: YES  # installed inside the app, so the archive stays an app archive
   NeuralClothStudioUITests:
     type: bundle.ui-testing
     platform: macOS
