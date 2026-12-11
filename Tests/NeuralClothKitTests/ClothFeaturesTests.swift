@@ -41,9 +41,17 @@ struct ClothFeaturesTests {
 }
 
 extension RuntimeExportTests {
-    @Test(arguments: [false, true]) func generatedFeatureBuildersMatchKinematics(legacy: Bool) throws {
+    @Test(arguments: [1, 3, 4]) func generatedFeatureBuildersMatchKinematics(version: Int) throws {
+        let legacy = version == 1
         var project = tinyTrainingProject()
         project.training.shapeJoints = legacy ? nil : project.skeleton.names
+        if version == 4 {
+            project.training.rootFeatures = .headingFree
+            let heading = simd_quatf(angle: 0.65, axis: SIMD3(0, 1, 0))
+            for f in 0..<project.sequences[0].frameCount {
+                project.sequences[0].rotations[f * project.skeleton.count] = heading * project.sequences[0].rotations[f * project.skeleton.count]
+            }
+        }
         var model = try NeuralClothDryRun.run(project: project, batches: 1).model
         if legacy {
             model.header.schema = "neural-cloth-model/1"
@@ -146,4 +154,25 @@ extension RuntimeExportTests {
     }
     try features.withUnsafeBytes { Data($0) }.write(to: URL(fileURLWithPath: args[3]))
     """#
+}
+
+extension ClothFeaturesTests {
+    @Test func headingFreeIgnoresYaw() {
+        let project = tinyTrainingProject()
+        let rig = project.skeleton
+        var initial = project.sequences[0]
+        let horizontal = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(1, 0, 0))
+        initial.rotations[0] = horizontal
+        var rotated = initial
+        let yaw = simd_quatf(angle: .pi / 2, axis: SIMD3<Float>(0, 1, 0))
+        rotated.rootTranslations = initial.rootTranslations.map(yaw.act)
+        for f in 0..<initial.frameCount {
+            rotated.rotations[f * rig.count] = yaw * initial.rotations[f * rig.count]
+            let a = Kinematics.features(skeleton: rig, sequence: initial, frame: f, drivers: [0, 1], gravity: project.material.gravity, rootHeadingFree: true)
+            let b = Kinematics.features(skeleton: rig, sequence: rotated, frame: f, drivers: [0, 1], gravity: project.material.gravity, rootHeadingFree: true)
+            #expect(zip(a, b).allSatisfy { abs($0 - $1) < 1e-5 })
+        }
+        #expect(Kinematics.features(skeleton: rig, sequence: initial, frame: 0, drivers: [0, 1]) !=
+                Kinematics.features(skeleton: rig, sequence: rotated, frame: 0, drivers: [0, 1]))
+    }
 }

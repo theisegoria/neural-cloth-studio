@@ -23,7 +23,7 @@ usage: neural-cloth demo <out.nclothproject> [--shapes N]
        neural-cloth inspect <project.nclothproject>
        neural-cloth qualify <project.nclothproject> [-o receipt.json] [--stride N]
        neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N] [--contact-refresh N]
-                          [--lr-schedule cosine] [--clip N] [--burn-in N]
+                          [--lr-schedule cosine] [--clip N] [--burn-in N] [--root-features heading-free]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
                           [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
                           [--dry-run N]   (no GPU: N batches through the CPU input path, step-0 model written to -o)
@@ -150,6 +150,13 @@ func run() throws {
         if let v = try args.int("--batch") { project.training.batchSize = v }
         if let v = try args.int("--window") { project.training.window = v }
         if let v = try args.int("--basis") { project.training.basisSize = v }
+        if let mode = args.options["--root-features"] {
+            switch mode {
+            case "local": project.training.rootFeatures = .local
+            case "heading-free": project.training.rootFeatures = .headingFree
+            default: throw CLIError("--root-features must be local or heading-free")
+            }
+        }
         if let schedule = args.options["--lr-schedule"] {
             guard let kind = LearningRateSchedule.Kind(rawValue: schedule) else { throw CLIError("--lr-schedule must be constant or cosine") }
             project.training.learningRateSchedule = .init(kind: kind)

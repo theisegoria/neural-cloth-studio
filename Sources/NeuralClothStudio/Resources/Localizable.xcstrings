@@ -4408,6 +4408,22 @@
         }
       }
     },
+    "Ignore the character’s heading": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ignore the character’s heading"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "キャラクターの進行方向を無視"
+          }
+        }
+      }
+    },
     "That model was trained for a different garment.": {
       "localizations": {
         "ja": {

@@ -40,6 +40,7 @@ public struct GRUCell: Sendable, Equatable {
 public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     public var schema = NeuralClothModel.schema
     public var featureRootJoint: String? = nil
+    public var rootFeatures: String? = nil
     public var topologyIdentity: String? = nil
     public var materialSHA256: String? = nil
     public var trainingSHA256: String? = nil
@@ -61,7 +62,16 @@ public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     /// Body-shape inputs after the gravity feature: bone length and radius per shape joint.
     public var shapeSize: Int { 2 * (shapeJoints ?? []).count }
     /// File version implied by the schema.
-    public var version: UInt32 { schema == NeuralClothModel.schema ? 3 : schema == "neural-cloth-model/2" ? 2 : 1 }
+    public var version: UInt32 {
+        switch schema {
+        case "neural-cloth-model/1": 1
+        case "neural-cloth-model/2": 2
+        case NeuralClothModel.schema: 3
+        case "neural-cloth-model/4": 4
+        default: 0
+        }
+    }
+    public var rootHeadingFree: Bool { rootFeatures == RootFeatures.headingFree.rawValue }
     /// v2 and v3 take gravity and carry provenance.
     public var hasProvenance: Bool { version >= 2 }
 }
@@ -72,7 +82,7 @@ public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
 public struct NeuralClothModel: Sendable, Equatable {
     public static let schema = "neural-cloth-model/3"
     public static let magic: [UInt8] = Array("NCLM".utf8)
-    public static let version: UInt32 = 3
+    public static let version: UInt32 = 4
 
     public var header: NeuralClothModelHeader
     public var staticLayers: [DenseLayer]        // hidden layers then the K-output layer
@@ -145,7 +155,7 @@ extension NeuralClothModel {
     /// input or provenance, so it can only be retrained.
     public func migrated(shapeJoints: [String] = []) throws -> NeuralClothModel {
         guard header.version == 2 else {
-            if header.version == Self.version { return self }
+            if (3...Self.version).contains(header.version) { return self }
             throw ClothProjectError.io("a v1 model has no gravity input or provenance; retrain it")
         }
         guard Set(shapeJoints).count == shapeJoints.count else { throw ClothProjectError.io("shape joints repeat") }
@@ -209,6 +219,9 @@ extension NeuralClothModel {
         guard header.version == version,
               header.featureSize == 6 * header.driverJoints.count + (version == 1 ? 6 : 9) + header.shapeSize, header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
         else { throw ClothProjectError.io("model header is inconsistent") }
+        guard version == 4 ? header.rootHeadingFree : header.rootFeatures == nil else {
+            throw ClothProjectError.io("model root feature mode does not match the file version")
+        }
         if version < 3, header.shapeJoints != nil || header.shapeSpaceSHA256 != nil { throw ClothProjectError.io("shape input needs model v3") }
         if version >= 2 {
             guard let root = header.featureRootJoint, !root.isEmpty else { throw ClothProjectError.io("missing feature root joint") }
@@ -267,6 +280,7 @@ public enum ClothProvenance {
         func word(_ value: Float) { var bits = value.bitPattern.littleEndian; withUnsafeBytes(of: &bits) { hash.update(data: Data($0)) } }
         var training = project.training
         if training.learningRateSchedule?.kind == .constant { training.learningRateSchedule = nil }
+        if training.rootFeatures == .local { training.rootFeatures = nil }
         if training.burnInFrames == 0 { training.burnInFrames = nil }
         if training.contactRefreshInterval == 0 { training.contactRefreshInterval = nil }
         append(try digest(training)); append(topology(project.body)); append(topology(project.garment))

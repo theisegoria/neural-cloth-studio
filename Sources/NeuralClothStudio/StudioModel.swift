@@ -301,7 +301,7 @@ final class StudioModel {
     /// plays as it is. The note says what happened, nil when the model was already current.
     static func upgraded(_ model: NeuralClothModel) -> (model: NeuralClothModel, note: String?) {
         let version = model.header.version
-        guard version < NeuralClothModel.version else { return (model, nil) }
+        guard version < 3 else { return (model, nil) }
         do {
             let migrated = try model.migrated()
             let to = migrated.header.version

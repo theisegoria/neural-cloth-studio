@@ -194,6 +194,14 @@ struct InspectorView: View {
     private func drivers(_ doc: StudioDocument) -> some View {
         let names = doc.project.skeleton.names, chosen = Set(doc.project.training.driverJoints)
         return Section {
+            Toggle("Ignore the character’s heading", isOn: Binding(
+                get: { doc.project.training.rootFeatures == .headingFree },
+                set: { enabled in
+                    edit(String(localized: "Ignore the character’s heading")) {
+                        $0.training.rootFeatures = enabled ? .headingFree : nil
+                    }
+                }
+            ))
             DisclosureGroup("\(chosen.count) of \(names.count) joints") {
                 ForEach(names, id: \.self) { name in
                     Toggle(isOn: Binding(get: { chosen.contains(name) }, set: { on in

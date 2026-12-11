@@ -65,18 +65,31 @@ public enum Kinematics {
     /// Network input for one frame: 6D rotations of the driver joints, then the root's
     /// linear velocity and acceleration expressed in the root's own frame (finite differences;
     /// zero at the sequence start). Length 6 * drivers + 6, plus 3 when gravity is included.
-    public static func features(skeleton: Skeleton, sequence: PoseSequence, frame: Int, drivers: [Int], gravity: SIMD3<Float>? = nil) -> [Float] {
+    public static func features(skeleton: Skeleton, sequence: PoseSequence, frame: Int, drivers: [Int], gravity: SIMD3<Float>? = nil, rootHeadingFree: Bool = false) -> [Float] {
         let r = sequence.rootTranslations
         let p0 = r[frame], p1 = frame > 0 ? r[frame - 1] : p0, p2 = frame > 1 ? r[frame - 2] : p1
         return features(driverRotations: drivers.map { sequence.rotation(frame: frame, joint: $0, jointCount: skeleton.count) },
+                        headingFreeDriverIndex: rootHeadingFree ? drivers.firstIndex(of: 0) : nil,
                         rootRotation: sequence.rotation(frame: frame, joint: 0, jointCount: skeleton.count),
                         translation: p0, previous: p1, previous2: p2, framesPerSecond: sequence.framesPerSecond, gravity: gravity)
     }
 
-    static func features(driverRotations: [simd_quatf], rootRotation: simd_quatf, translation p0: SIMD3<Float>,
+    private static func withoutHeading(_ rotation: simd_quatf) -> simd_quatf {
+        let matrix = simd_float3x3(rotation)
+        let forward = matrix.columns.2, right = matrix.columns.0
+        let yaw = simd_length_squared(SIMD2(forward.x, forward.z)) < 1e-6
+            ? atan2(-right.z, right.x) : atan2(forward.x, forward.z)
+        return simd_quatf(angle: -yaw, axis: SIMD3(0, 1, 0)) * rotation
+    }
+
+    static func features(driverRotations: [simd_quatf], headingFreeDriverIndex: Int? = nil, rootRotation: simd_quatf, translation p0: SIMD3<Float>,
                          previous p1: SIMD3<Float>, previous2 p2: SIMD3<Float>, framesPerSecond: Float,
                          gravity: SIMD3<Float>?) -> [Float] {
-        var f = driverRotations.flatMap(rotation6D)
+        var f: [Float] = []
+        f.reserveCapacity(6 * driverRotations.count + (gravity == nil ? 6 : 9))
+        for (i, rotation) in driverRotations.enumerated() {
+            f += rotation6D(i == headingFreeDriverIndex ? withoutHeading(rotation) : rotation)
+        }
         let dt = 1 / framesPerSecond
         let toRoot = simd_float3x3(rootRotation).transpose
         let v = toRoot * ((p0 - p1) / dt), a = toRoot * ((p0 - 2 * p1 + p2) / (dt * dt))

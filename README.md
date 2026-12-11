@@ -150,7 +150,7 @@ A sequence may carry its own `gravity` in `project.json`, so a corpus can repeat
 Units are metres, kilograms and seconds, with +Y up. Parents precede children in the skeleton.
 
 **Model `Name.nclothmodel`.** In order:
-1. `"NCLM"`, then a UInt32 version (3) and the UInt32 header length.
+1. `"NCLM"`, then a UInt32 version (3 by default, 4 with heading-free root features) and the UInt32 header length.
 2. A JSON header: vertex count, K, driver joints, feature normalisation, layer sizes, fps and whether it has
    dynamics, plus provenance digests and the shape joints.
 3. float32 tensors, starting with the static layers (row-major weights, then bias).
@@ -160,6 +160,11 @@ Units are metres, kilograms and seconds, with +Y up. Parents precede children in
 The input is 6 per driver joint, then root velocity, acceleration and gravity (9), then 2 per shape joint: the length of
 the joint's longest child bone and the mean distance from that bone of the vertices it dominates. These are measured from
 the body itself, so any body on the skeleton can be fed in without a shared coefficient space.
+
+Set `training.rootFeatures` to `headingFree` or train with `--root-features heading-free` to remove yaw from
+the root joint's rotation feature. Version 4 requires `rootFeatures: "headingFree"` in the model header. The
+runtime feature builders apply the same transform. Root-frame velocity, acceleration and gravity still use
+the original root orientation.
 
 Version 1 and 2 files still load. `neural-cloth migrate` lifts v2 to v3 with zero weights on the new inputs, so its
 output is unchanged for every shape. A v1 file has no gravity input or provenance and has to be retrained.

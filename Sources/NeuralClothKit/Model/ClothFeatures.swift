@@ -5,6 +5,7 @@ import simd
 public struct ClothFeatureLayout: Sendable, Equatable {
     public let drivers: [Int]
     public let takesGravity: Bool
+    public let rootHeadingFree: Bool
     public let shapeJoints: [Int]
     public var size: Int { 6 * drivers.count + 6 + (takesGravity ? 3 : 0) + 2 * shapeJoints.count }
 
@@ -20,6 +21,7 @@ public struct ClothFeatureLayout: Sendable, Equatable {
         drivers = try resolve(model.driverJoints, kind: "driver")
         shapeJoints = try resolve(model.shapeJoints ?? [], kind: "shape")
         takesGravity = model.hasProvenance
+        rootHeadingFree = model.rootHeadingFree
         guard size == model.featureSize else { throw ClothProjectError.invalid("model feature size does not match its joints") }
     }
 
@@ -27,11 +29,12 @@ public struct ClothFeatureLayout: Sendable, Equatable {
         drivers = training.driverJoints.map { skeleton.names.firstIndex(of: $0)! }
         shapeJoints = (training.shapeJoints ?? []).map { skeleton.names.firstIndex(of: $0)! }
         takesGravity = true
+        rootHeadingFree = training.rootFeatures == .headingFree
     }
 
     public func features(sequence: PoseSequence, frame: Int, skeleton: Skeleton, gravity: SIMD3<Float>, shape: [Float]) -> [Float] {
         Kinematics.features(skeleton: skeleton, sequence: sequence, frame: frame, drivers: drivers,
-                            gravity: takesGravity ? gravity : nil) + shape
+                            gravity: takesGravity ? gravity : nil, rootHeadingFree: rootHeadingFree) + shape
     }
 }
 
@@ -50,7 +53,8 @@ public struct ClothFeatureStream: Sendable {
                               rootTranslation: SIMD3<Float>, gravity: SIMD3<Float>, shape: [Float]) -> [Float] {
         precondition(driverRotations.count == layout.drivers.count && shape.count == 2 * layout.shapeJoints.count)
         let p1 = previous ?? rootTranslation, p2 = previous2 ?? p1
-        let result = Kinematics.features(driverRotations: driverRotations, rootRotation: rootRotation,
+        let result = Kinematics.features(driverRotations: driverRotations,
+            headingFreeDriverIndex: layout.rootHeadingFree ? layout.drivers.firstIndex(of: 0) : nil, rootRotation: rootRotation,
             translation: rootTranslation, previous: p1, previous2: p2, framesPerSecond: framesPerSecond,
             gravity: layout.takesGravity ? gravity : nil) + shape
         previous2 = p1; previous = rootTranslation

@@ -70,7 +70,10 @@ extension NeuralClothModel {
         var header = NeuralClothModelHeader(name: project.name, garmentVertices: V, basisSize: K, driverJoints: c.driverJoints, featureSize: F,
                                             featureMean: featureMean, featureScale: featureScale, staticHidden: c.staticHidden,
                                             dynamicHidden: H, framesPerSecond: 1 / timeStep, hasDynamics: includeDynamics)
-        header.schema = NeuralClothModel.schema
+        if c.rootFeatures == .headingFree {
+            header.schema = "neural-cloth-model/4"
+            header.rootFeatures = RootFeatures.headingFree.rawValue
+        }
         header.shapeJoints = c.shapeJoints ?? []
         header.shapeSpaceSHA256 = ClothProvenance.shapes(project)
         header.featureRootJoint = project.skeleton.names[0]

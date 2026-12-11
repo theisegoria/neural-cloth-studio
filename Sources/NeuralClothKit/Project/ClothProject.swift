@@ -36,9 +36,12 @@ public struct ClothMaterial: Codable, Sendable, Equatable {
 }
 
 /// Network and optimisation settings.
+public enum RootFeatures: String, Codable, Sendable { case local, headingFree }
+
 public struct TrainingConfiguration: Codable, Sendable, Equatable {
     /// Joints whose local rotations drive the garment (6D rotation features each).
     public var driverJoints: [String] = []
+    public var rootFeatures: RootFeatures? = nil
     /// Learned basis size K (blend shapes the engine applies as morph targets).
     public var basisSize: Int = 64
     public var staticHidden: [Int] = [256, 256]

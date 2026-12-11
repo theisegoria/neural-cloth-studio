@@ -1,7 +1,7 @@
 import Foundation
 
 /// Writes a reference inference runtime next to a model: one self-contained Swift file and a plain C99 header and
-/// source, each reading `.nclothmodel` files (v1 to v3) and computing exactly what `NeuralClothModel.step` and
+/// source, each reading `.nclothmodel` files (v1 to v4) and computing exactly what `NeuralClothModel.step` and
 /// `displacement` compute: feature normalisation, the static ReLU MLP, the GRU step, the dynamic head, and weights
 /// times basis. Neither depends on this package, Accelerate or anything beyond the language's standard library, so an
 /// engine can vendor whichever it needs. Sums run in float32 in input order; vDSP may order them differently, so
@@ -53,12 +53,15 @@ public struct NeuralClothFeatures: Sendable {
     public let driverJoints: [String], shapeJoints: [String]
     public let framesPerSecond: Float, takesGravity: Bool
     private var previous: SIMD3<Float>?, older: SIMD3<Float>?
+    private let headingFreeDriver: Int?
 
     public init(model: NeuralClothRuntime) {
         driverJoints = model.header.driverJoints
         shapeJoints = model.header.shapeJoints ?? []
         framesPerSecond = model.header.framesPerSecond
         takesGravity = model.fileVersion >= 2
+        headingFreeDriver = model.header.rootFeatures == "headingFree"
+            ? model.header.featureRootJoint.flatMap { model.header.driverJoints.firstIndex(of: $0) } : nil
     }
 
     public mutating func reset() { previous = nil; older = nil }
@@ -78,8 +81,15 @@ public struct NeuralClothFeatures: Sendable {
         let dt = 1 / framesPerSecond, p1 = previous ?? rootTranslation, p2 = older ?? p1
         let (x, y, z) = columns(rootRotation)
         func local(_ v: SIMD3<Float>) -> [Float] { [(x*v).sum(), (y*v).sum(), (z*v).sum()] }
-        var result = driverRotations.flatMap { q -> [Float] in
-            let (x, y, _) = columns(q)
+        var result = driverRotations.enumerated().flatMap { i, q -> [Float] in
+            var local = q
+            if i == headingFreeDriver {
+                let (right, _, forward) = columns(q)
+                let yaw = forward.x * forward.x + forward.z * forward.z < 1e-6 ? atan2(-right.z, right.x) : atan2(forward.x, forward.z)
+                let c = cos(0.5 * yaw), s = sin(0.5 * yaw)
+                local = [c*q.x - s*q.z, c*q.y - s*q.w, c*q.z + s*q.x, c*q.w + s*q.y]
+            }
+            let (x, y, _) = columns(local)
             return xyz(x) + xyz(y)
         }
         result += local((rootTranslation - p1) / dt)
@@ -108,6 +118,7 @@ public struct NeuralClothRuntime: Sendable {
     }
     public struct Header: Decodable, Sendable {
         public let driverJoints: [String], shapeJoints: [String]?
+        public let featureRootJoint: String?, rootFeatures: String?
         public let garmentVertices: Int, basisSize: Int, featureSize: Int, dynamicHidden: Int
         public let staticHidden: [Int], featureMean: [Float], featureScale: [Float]
         public let framesPerSecond: Float, hasDynamics: Bool
@@ -133,11 +144,13 @@ public struct NeuralClothRuntime: Sendable {
         guard bytes.count >= 4, Array(bytes[0..<4]) == Array("NCLM".utf8) else { throw LoadError.notAModel }
         cursor = 4
         let version = try u32()
-        guard (1...3).contains(version) else { throw LoadError.unsupportedVersion }
+        guard (1...4).contains(version) else { throw LoadError.unsupportedVersion }
         let headerBytes = try u32()
         guard cursor + headerBytes <= bytes.count else { throw LoadError.truncated }
         let header = try JSONDecoder().decode(Header.self, from: Data(bytes[cursor..<(cursor + headerBytes)]))
         cursor += headerBytes
+        guard version == 4 ? header.rootFeatures == "headingFree" && header.featureRootJoint?.isEmpty == false
+                           : header.rootFeatures == nil else { throw LoadError.inconsistent }
         guard header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize else { throw LoadError.inconsistent }
         func floats(_ n: Int) throws -> [Float] {
             guard cursor + 4 * n <= bytes.count else { throw LoadError.truncated }
@@ -255,6 +268,7 @@ int ncr_driver_count(const ncr_model *model);
 const char *ncr_driver_name(const ncr_model *model, int i);
 int ncr_shape_input_size(const ncr_model *model);
 int ncr_takes_gravity(const ncr_model *model);
+int ncr_root_heading_free(const ncr_model *model);
 typedef struct { float prev[3], prev2[3]; int frames; } ncr_feature_state;
 void ncr_features_reset(ncr_feature_state *state);
 void ncr_features(const ncr_model *model, ncr_feature_state *state, const float *driver_quats_xyzw,
@@ -291,7 +305,7 @@ typedef struct { int inputs, outputs; const float *w, *b; } ncr_dense;   /* w ro
 struct ncr_model {
     int feature_size, basis_size, hidden, vertices, has_dynamics, layer_count, widest;
     float frames_per_second;
-    int driver_count, shape_size, takes_gravity;
+    int driver_count, shape_size, takes_gravity, heading_free, heading_free_driver;
     char **driver_names;
     float *mean, *scale;
     ncr_dense *layers;
@@ -488,19 +502,23 @@ int ncr_load(const void *data, size_t size, ncr_model **out) {
     const unsigned char *bytes = (const unsigned char *)data;
     ncr_json j;
     float *hidden_sizes = NULL;
+    char *root = NULL, *root_mode = NULL;
+    uint32_t version;
     int hidden_count = 0, mean_count = -1, scale_count = -1, i, shapes = 0, got_drivers = 0, got_shapes = 0;
     size_t header_size, cursor, total = 0, floats;
     ncr_model *m;
     float *t;
     *out = NULL;
     if (size < 12 || memcmp(bytes, "NCLM", 4) != 0) return NCR_ERROR_FORMAT;
-    if (u32le(bytes + 4) < 1 || u32le(bytes + 4) > 3) return NCR_ERROR_FORMAT;
+    version = u32le(bytes + 4);
+    if (version < 1 || version > 4) return NCR_ERROR_FORMAT;
     header_size = u32le(bytes + 8);
     if (header_size > size - 12) return NCR_ERROR_FORMAT;
     m = (ncr_model *)calloc(1, sizeof *m);
     if (!m) return NCR_ERROR_MEMORY;
     m->feature_size = m->basis_size = m->vertices = -1;
-    m->takes_gravity = u32le(bytes + 4) >= 2;
+    m->takes_gravity = version >= 2;
+    m->heading_free_driver = -1;
 
     j.p = (const char *)bytes + 12; j.end = j.p + header_size; j.failed = 0;
     if (!json_eat(&j, '{')) j.failed = 1;
@@ -518,6 +536,8 @@ int ncr_load(const void *data, size_t size, ncr_model **out) {
         else if (key_is(key, length, "staticHidden")) { free(hidden_sizes); hidden_sizes = json_floats(&j, &hidden_count); }
         else if (key_is(key, length, "featureMean")) { free(m->mean); m->mean = json_floats(&j, &mean_count); }
         else if (key_is(key, length, "featureScale")) { free(m->scale); m->scale = json_floats(&j, &scale_count); }
+        else if (key_is(key, length, "featureRootJoint")) { free(root); root = json_name(&j); }
+        else if (key_is(key, length, "rootFeatures")) { free(root_mode); root_mode = json_name(&j); }
         else if (key_is(key, length, "driverJoints")) {
             if (got_drivers++) { j.failed = 1; break; }
             json_names(&j, &m->driver_names, &m->driver_count);
@@ -530,6 +550,16 @@ int ncr_load(const void *data, size_t size, ncr_model **out) {
     } while (!j.failed && json_eat(&j, ','));
     if (!j.failed && !json_eat(&j, '}')) j.failed = 1;
     m->shape_size = 2 * shapes;
+    if (version == 4) {
+        if (!root_mode || strcmp(root_mode, "headingFree") || !root || !*root) j.failed = 1;
+        else {
+            m->heading_free = 1;
+            for (i = 0; i < m->driver_count; ++i)
+                if (!strcmp(root, m->driver_names[i])) { m->heading_free_driver = i; break; }
+        }
+    } else if (root_mode) j.failed = 1;
+    free(root);
+    free(root_mode);
     if (j.failed || !got_drivers || m->feature_size != 6LL * m->driver_count + (m->takes_gravity ? 9 : 6) + m->shape_size
         || !isfinite(m->frames_per_second) || m->frames_per_second <= 0 || !hidden_sizes || m->feature_size <= 0 || m->basis_size <= 0 || m->vertices <= 0 || hidden_count <= 0
         || mean_count != m->feature_size || scale_count != m->feature_size || (m->has_dynamics && m->hidden <= 0)) {
@@ -583,6 +613,7 @@ int ncr_driver_count(const ncr_model *m) { return m->driver_count; }
 const char *ncr_driver_name(const ncr_model *m, int i) { return i >= 0 && i < m->driver_count ? m->driver_names[i] : NULL; }
 int ncr_shape_input_size(const ncr_model *m) { return m->shape_size; }
 int ncr_takes_gravity(const ncr_model *m) { return m->takes_gravity; }
+int ncr_root_heading_free(const ncr_model *m) { return m->heading_free; }
 void ncr_features_reset(ncr_feature_state *state) { memset(state, 0, sizeof *state); }
 
 static void rotation_columns(const float q[4], float out[9]) {
@@ -599,7 +630,14 @@ void ncr_features(const ncr_model *m, ncr_feature_state *s, const float *quats,
     float cols[9], velocity[3], acceleration[3], dt = 1 / m->frames_per_second;
     int i;
     for (i = 0; i < m->driver_count; ++i) {
-        rotation_columns(quats + 4 * (size_t)i, cols);
+        const float *q = quats + 4 * (size_t)i;
+        rotation_columns(q, cols);
+        if (i == m->heading_free_driver) {
+            float yaw = cols[6]*cols[6] + cols[8]*cols[8] < 1e-6f ? atan2f(-cols[2], cols[0]) : atan2f(cols[6], cols[8]);
+            float c = cosf(0.5f * yaw), s_yaw = sinf(0.5f * yaw);
+            float local[4] = { c*q[0] - s_yaw*q[2], c*q[1] - s_yaw*q[3], c*q[2] + s_yaw*q[0], c*q[3] + s_yaw*q[1] };
+            rotation_columns(local, cols);
+        }
         memcpy(out, cols, 6 * sizeof(float));
         out += 6;
     }
