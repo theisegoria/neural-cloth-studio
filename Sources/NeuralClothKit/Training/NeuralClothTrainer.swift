@@ -13,6 +13,8 @@ public struct TrainingProgress: Sendable, Codable, Equatable {
     public var stepsPerSecond: Double
     /// Mean energy per frame of the held-out validation windows under this phase's loss (nil without validation sequences).
     public var validation: Float? = nil
+    public var learningRate: Float? = nil
+    public var gradientNorm: Float? = nil
 }
 
 public enum NeuralClothTrainingError: Error, CustomStringConvertible {
@@ -40,6 +42,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     let graph = MPSGraph()
     let B: Int, T: Int, N: Int, F: Int, V: Int, K: Int, H: Int, P: Int
     let timeStep: Float
+    let burnIn: Int
+    let learningRate: MPSGraphTensor
 
     // Placeholders.
     let features: MPSGraphTensor, skin: MPSGraphTensor, bodyPoints: MPSGraphTensor, bodyNormals: MPSGraphTensor, gravityInput: MPSGraphTensor
@@ -96,6 +100,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     // Outputs.
     private(set) var staticLoss: MPSGraphTensor!, dynamicLoss: MPSGraphTensor!
     private(set) var staticTerms: [MPSGraphTensor] = [], dynamicTerms: [MPSGraphTensor] = []
+    private var staticGradientNorm: MPSGraphTensor?, dynamicGradientNorm: MPSGraphTensor?
     private(set) var staticUpdates: [MPSGraphOperation] = [], dynamicUpdates: [MPSGraphOperation] = []
 
     public init(project: ClothProject) throws {
@@ -109,7 +114,9 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         let rates = Set(project.sequences.map(\.framesPerSecond))
         if c.dynamicSteps > 0, rates.count != 1 { throw NeuralClothTrainingError.mixedFrameRates }
         timeStep = 1 / (rates.first ?? 30)
-        features = graph.placeholder(shape: [B, T, F].ns, dataType: .float32, name: "features")
+        burnIn = c.burnInFrames ?? 0
+        learningRate = graph.placeholder(shape: [1].ns, dataType: .float32, name: "learningRate")
+        features = graph.placeholder(shape: [B, T + burnIn, F].ns, dataType: .float32, name: "features")
         skin = graph.placeholder(shape: [N, V, 3, 4].ns, dataType: .float32, name: "blendedSkin")
         bodyPoints = graph.placeholder(shape: [N, V, 3].ns, dataType: .float32, name: "bodyPoints")
         bodyNormals = graph.placeholder(shape: [N, V, 3].ns, dataType: .float32, name: "bodyNormals")
@@ -210,7 +217,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         dynamicParameters.append(parameter("head.b", [K]))
 
         // Static branch on all N frames.
-        let flat = graph.reshape(features, shape: [N, F].ns, name: nil)
+        let supervised = burnIn == 0 ? features : graph.sliceTensor(features, dimension: 1, start: burnIn, length: T, name: nil)
+        let flat = graph.reshape(supervised, shape: [N, F].ns, name: nil)
         var x = flat
         for layer in 0..<(c.staticHidden.count + 1) {
             x = dense(x, staticParameters[2 * layer], staticParameters[2 * layer + 1])
@@ -222,13 +230,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         func p(_ name: String) -> Parameter { dynamicParameters.first { $0.name == name }! }
         var h = graph.constant(0, shape: [B, H].ns, dataType: .float32)
         var states: [MPSGraphTensor] = []
-        for t in 0..<T {
+        for t in 0..<(T + burnIn) {
             let xt = graph.reshape(graph.sliceTensor(features, dimension: 1, start: t, length: 1, name: nil), shape: [B, F].ns, name: nil)
             let z = graph.sigmoid(with: add(dense(xt, p("gru.Wz"), p("gru.bz")), dense(h, p("gru.Uz"), nil)), name: nil)
             let r = graph.sigmoid(with: add(dense(xt, p("gru.Wr"), p("gru.br")), dense(h, p("gru.Ur"), nil)), name: nil)
             let n = graph.tanh(with: add(dense(xt, p("gru.Wn"), p("gru.bn")), dense(mul(r, h), p("gru.Un"), nil)), name: nil)
             h = add(mul(sub(scalar(1), z), n), mul(z, h))
-            states.append(graph.reshape(h, shape: [B, 1, H].ns, name: nil))
+            if t >= burnIn { states.append(graph.reshape(h, shape: [B, 1, H].ns, name: nil)) }
         }
         let hidden = graph.reshape(graph.concatTensors(states, dimension: 1, name: nil), shape: [N, H].ns, name: nil)
         let dynamicWeights = add(staticWeights, dense(hidden, p("head.W"), p("head.b")))
@@ -236,8 +244,8 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         let (sl, st) = energy(weights: staticWeights, inertia: false)
         let (dl, dt) = energy(weights: dynamicWeights, inertia: true)
         staticLoss = sl; staticTerms = st; dynamicLoss = dl; dynamicTerms = dt
-        staticUpdates = adam(loss: sl, parameters: staticParameters + [basis], prefix: "s")
-        dynamicUpdates = adam(loss: dl, parameters: dynamicParameters, prefix: "d")
+        (staticUpdates, staticGradientNorm) = adam(loss: sl, parameters: staticParameters + [basis], prefix: "s")
+        (dynamicUpdates, dynamicGradientNorm) = adam(loss: dl, parameters: dynamicParameters, prefix: "d")
         for v in variables {
             let input = graph.placeholder(shape: v.shape.ns, dataType: .float32, name: "load." + v.name)
             loaders[v.name] = (input, graph.assign(v.value, tensor: input, name: nil))
@@ -326,26 +334,34 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     }
 
     /// Adam (Kingma & Ba 2015) with bias correction through beta-power variables.
-    private func adam(loss: MPSGraphTensor, parameters: [Parameter], prefix: String) -> [MPSGraphOperation] {
+    private func adam(loss: MPSGraphTensor, parameters: [Parameter], prefix: String) -> ([MPSGraphOperation], MPSGraphTensor?) {
         let gradients = graph.gradients(of: loss, with: parameters.map(\.value), name: nil)
         let (beta1, beta2): (Float, Float) = (0.9, 0.999)
         let b1p = variable("\(prefix).beta1Power", [beta1], [1]).value, b2p = variable("\(prefix).beta2Power", [beta2], [1]).value
-        let lr = scalar(project.training.learningRate)
+        var norm: MPSGraphTensor?, clippingScale: MPSGraphTensor?
+        if let clip = project.training.gradientClipNorm {
+            let squares = parameters.compactMap { p in gradients[p.value].map { sum(mul($0, $0), axes: Array(p.shape.indices)) } }
+            let magnitude = graph.squareRoot(with: squares.reduce(scalar(0), add), name: nil)
+            let ratio = graph.division(scalar(clip), add(magnitude, scalar(1e-12)), name: nil)
+            norm = magnitude
+            clippingScale = graph.minimum(scalar(1), ratio, name: nil)
+        }
         var operations: [MPSGraphOperation] = []
         for p in parameters {
             guard let g = gradients[p.value] else { continue }
             let zeros = [Float](repeating: 0, count: p.shape.reduce(1, *))
             let momentum = variable("\(p.name).m", zeros, p.shape).value, velocity = variable("\(p.name).v", zeros, p.shape).value
-            let out = graph.adam(learningRate: lr, beta1: scalar(beta1), beta2: scalar(beta2), epsilon: scalar(1e-8),
+            let gradient = clippingScale.map { mul(g, $0) } ?? g
+            let out = graph.adam(learningRate: learningRate, beta1: scalar(beta1), beta2: scalar(beta2), epsilon: scalar(1e-8),
                                  beta1Power: b1p, beta2Power: b2p, values: p.value, momentum: momentum, velocity: velocity,
-                                 maximumVelocity: nil, gradient: g, name: nil)
+                                 maximumVelocity: nil, gradient: gradient, name: nil)
             operations.append(graph.assign(p.value, tensor: out[0], name: nil))
             operations.append(graph.assign(momentum, tensor: out[1], name: nil))
             operations.append(graph.assign(velocity, tensor: out[2], name: nil))
         }
         operations.append(graph.assign(b1p, tensor: mul(b1p, scalar(beta1)), name: nil))
         operations.append(graph.assign(b2p, tensor: mul(b2p, scalar(beta2)), name: nil))
-        return operations
+        return (operations, norm)
     }
 
     // MARK: Training
@@ -364,30 +380,38 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         let features: MPSGraphTensor, skin: MPSGraphTensor, bodyPoints: MPSGraphTensor, bodyNormals: MPSGraphTensor, gravity: MPSGraphTensor
         let pinTargets: MPSGraphTensor?
         let gradedRest: [(tensor: MPSGraphTensor, size: Int, width: Int, values: [[Float]])]
-        let B: Int, T: Int, N: Int, F: Int, V: Int, P: Int
+        let B: Int, T: Int, N: Int, F: Int, V: Int, P: Int, burnIn: Int
 
         func pack(ids: [TrainingDataset.FrameID], frames: [FrameInputs]) -> FeedPack {
             var feeds: [MPSGraphTensor: MPSGraphTensorData] = [:]
             // Rows of `width` floats, one per frame, into a [shape] tensor.
             func put(_ tensor: MPSGraphTensor, _ shape: [Int], width: Int, _ row: (Int, UnsafeMutablePointer<Float>) -> Void) {
                 let count = shape.reduce(1, *)
-                precondition(count == frames.count * width, "a training feed has the wrong size")
+                let rows = count / width
                 guard let buffer = device.makeBuffer(length: max(4 * count, 4), options: .storageModeShared) else {
                     var values = [Float](repeating: 0, count: count)
-                    values.withUnsafeMutableBufferPointer { b in for n in frames.indices { row(n, b.baseAddress! + n * width) } }
+                    values.withUnsafeMutableBufferPointer { b in for n in 0..<rows { row(n, b.baseAddress! + n * width) } }
                     feeds[tensor] = MPSGraphTensorData(device: graphDevice, data: values.withUnsafeBytes { Data($0) }, shape: shape.ns, dataType: .float32)
                     return
                 }
                 let base = buffer.contents().bindMemory(to: Float.self, capacity: max(count, 1))
-                for n in frames.indices { row(n, base + n * width) }
+                for n in 0..<rows { row(n, base + n * width) }
                 feeds[tensor] = MPSGraphTensorData(buffer, shape: shape.ns, dataType: .float32)
             }
             func copy(_ values: [Float], to p: UnsafeMutablePointer<Float>) {
                 values.withUnsafeBufferPointer { if let b = $0.baseAddress { p.update(from: b, count: $0.count) } }
             }
             let mean = dataset.featureMean, scale = dataset.featureScale, F = F
-            put(features, [B, T, F], width: F) { n, p in
-                let x = frames[n].features
+            let featureWindow = T + burnIn
+            put(features, [B, featureWindow, F], width: F) { n, p in
+                let batchStart = (n / featureWindow) * T, t = n % featureWindow - burnIn
+                let x: [Float]
+                if t >= 0 { x = frames[batchStart + t].features }
+                else {
+                    var id = ids[batchStart]
+                    id.frame = max(0, id.frame + t)
+                    x = dataset.features(for: id)
+                }
                 for i in 0..<F { p[i] = (x[i] - mean[i]) * scale[i] }          // as TrainingDataset.normalise
             }
             put(skin, [N, V, 3, 4], width: 12 * V) { n, p in copy(frames[n].blendedSkin, to: p) }
@@ -402,7 +426,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
 
     private lazy var packer = FeedPacker(device: device, graphDevice: graphDevice, dataset: dataset, features: features, skin: skin,
                                          bodyPoints: bodyPoints, bodyNormals: bodyNormals, gravity: gravityInput, pinTargets: pinTargets,
-                                         gradedRest: gradedRest, B: B, T: T, N: N, F: F, V: V, P: P)
+                                         gradedRest: gradedRest, B: B, T: T, N: N, F: F, V: V, P: P, burnIn: burnIn)
 
     func packFeeds(ids: [TrainingDataset.FrameID], frames: [FrameInputs]) -> FeedPack { packer.pack(ids: ids, frames: frames) }
 
@@ -456,8 +480,16 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                     return try exportModel(includeDynamics: position.phase == .dynamics && position.step > 0)
                 }
                 let report = step % reportInterval == 0 || step == steps
-                let targets = report ? [loss] + terms : [loss]
-                let out = graph.run(with: queue, feeds: feeds(batches.next()), targetTensors: targets, targetOperations: updates)
+                let norm = phase == .statics ? staticGradientNorm : dynamicGradientNorm
+                let targets = report ? [loss] + terms + (norm.map { [$0] } ?? []) : [loss]
+                var rate = c.learningRate
+                if let schedule = c.learningRateSchedule, schedule.kind == .cosine {
+                    let fraction = Float(step - 1) / Float(max(steps - 1, 1))
+                    rate *= schedule.finalScale + (1 - schedule.finalScale) * 0.5 * (1 + cos(.pi * fraction))
+                }
+                var input = feeds(batches.next())
+                input[learningRate] = tensorData([rate], [1])
+                let out = graph.run(with: queue, feeds: input, targetTensors: targets, targetOperations: updates)
                 let currentLoss = read(out[loss]!)[0]
                 guard currentLoss.isFinite else {
                     throw NeuralClothTrainingError.nonFinite(step, checkpoint: lastCheckpoint, learningRate: c.learningRate)
@@ -466,10 +498,12 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                 if report {
                     let values = [currentLoss] + terms.map { read(out[$0]!)[0] }
                     guard values.allSatisfy(\.isFinite) else { throw NeuralClothTrainingError.nonFinite(step, checkpoint: lastCheckpoint, learningRate: c.learningRate) }
-                    let rate = Double(step - reported) / max(Date().timeIntervalSince(clock), 1e-9); clock = Date(); reported = step
+                    let stepsPerSecond = Double(step - reported) / max(Date().timeIntervalSince(clock), 1e-9); clock = Date(); reported = step
                     var p = TrainingProgress(phase: phase, step: step, phaseSteps: steps, loss: values[0], membrane: values[1], bending: values[2],
-                                             gravity: values[3], collision: values[4], inertia: values[5], pinning: values[6], stepsPerSecond: rate)
+                                             gravity: values[3], collision: values[4], inertia: values[5], pinning: values[6], stepsPerSecond: stepsPerSecond)
                     p.validation = validationEnergy(loss)
+                    if c.learningRateSchedule?.kind == .cosine { p.learningRate = rate }
+                    p.gradientNorm = norm.map { read(out[$0]!)[0] }
                     reports.append(p)
                     progress(p)
                 }

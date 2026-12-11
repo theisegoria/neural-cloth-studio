@@ -47,6 +47,9 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
     public var window: Int = 8
     public var batchSize: Int = 16
     public var learningRate: Float = 1e-3
+    public var learningRateSchedule: LearningRateSchedule? = nil
+    public var gradientClipNorm: Float? = nil
+    public var burnInFrames: Int? = nil
     public var staticSteps: Int = 20_000
     public var dynamicSteps: Int = 20_000
     public var seed: UInt64 = 1
@@ -69,6 +72,15 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
         guard Set(shapeJoints ?? []).count == (shapeJoints ?? []).count, (shapeJoints ?? []).allSatisfy(jointNames.contains) else {
             throw ClothProjectError.invalid("shape joints must be unique skeleton joints")
         }
+        if let schedule = learningRateSchedule, !(schedule.finalScale > 0 && schedule.finalScale <= 1) {
+            throw ClothProjectError.invalid("learning-rate final scale must be in (0, 1]")
+        }
+        if let gradientClipNorm, !gradientClipNorm.isFinite || gradientClipNorm <= 0 {
+            throw ClothProjectError.invalid("gradient clip norm must be finite and positive")
+        }
+        if let burnInFrames, !(0...32).contains(burnInFrames) {
+            throw ClothProjectError.invalid("burn-in must be between 0 and 32 frames")
+        }
         if let contactRefreshInterval, contactRefreshInterval != 0 && contactRefreshInterval < 50 {
             throw ClothProjectError.invalid("contact refresh interval must be zero or at least 50 steps")
         }
@@ -77,6 +89,15 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
               learningRate > 0, learningRate < 1, staticSteps >= 0, dynamicSteps >= 0 else {
             throw ClothProjectError.invalid("training configuration out of range")
         }
+    }
+}
+
+public struct LearningRateSchedule: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable { case constant, cosine }
+    public var kind: Kind
+    public var finalScale: Float
+    public init(kind: Kind, finalScale: Float = 0.1) {
+        self.kind = kind; self.finalScale = finalScale
     }
 }
 

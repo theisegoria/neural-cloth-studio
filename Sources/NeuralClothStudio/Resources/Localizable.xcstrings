@@ -4344,6 +4344,38 @@
         }
       }
     },
+    "Learning-rate decay": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning-rate decay"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習率の減衰"
+          }
+        }
+      }
+    },
+    "Burn-in frames": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Burn-in frames"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウォームアップフレーム数"
+          }
+        }
+      }
+    },
     "That model was trained for a different garment.": {
       "localizations": {
         "ja": {

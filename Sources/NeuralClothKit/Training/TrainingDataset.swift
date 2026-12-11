@@ -190,6 +190,12 @@ public final class TrainingDataset: @unchecked Sendable {
         return result.map { $0! }
     }
 
+    func features(for id: FrameID) -> [Float] {
+        let p = variants[id.shape], seq = p.sequences[id.sequence]
+        return layout.features(sequence: seq, frame: id.frame, skeleton: p.skeleton,
+                               gravity: seq.gravity ?? p.material.gravity, shape: shapeInputs[id.shape])
+    }
+
     private func compute(_ id: FrameID, contactSource: NeuralClothModel?) -> FrameInputs {
         let p = variants[id.shape], seq = p.sequences[id.sequence]
         let model = Kinematics.modelTransforms(skeleton: p.skeleton, sequence: seq, frame: id.frame)
@@ -198,7 +204,7 @@ public final class TrainingDataset: @unchecked Sendable {
         Kinematics.blendedSkin(skin: p.garment.skin, matrices: matrices, into: &blended, offset: 0)
         let garmentBase = Kinematics.skin(p.garment.vertices, skin: p.garment.skin, matrices: matrices)
         let gravity = seq.gravity ?? p.material.gravity
-        let features = layout.features(sequence: seq, frame: id.frame, skeleton: p.skeleton, gravity: gravity, shape: shapeInputs[id.shape])
+        let features = features(for: id)
         let predicted: [SIMD3<Float>]? = contactSource.map { model in
             let displaced = zip(p.garment.vertices, model.displacement(weights: model.staticWeights(features))).map(+)
             return Kinematics.skin(displaced, skin: p.garment.skin, matrices: matrices)

@@ -266,6 +266,8 @@ public enum ClothProvenance {
         func append(_ text: String) { hash.update(data: Data(text.utf8)); hash.update(data: Data([0])) }
         func word(_ value: Float) { var bits = value.bitPattern.littleEndian; withUnsafeBytes(of: &bits) { hash.update(data: Data($0)) } }
         var training = project.training
+        if training.learningRateSchedule?.kind == .constant { training.learningRateSchedule = nil }
+        if training.burnInFrames == 0 { training.burnInFrames = nil }
         if training.contactRefreshInterval == 0 { training.contactRefreshInterval = nil }
         append(try digest(training)); append(topology(project.body)); append(topology(project.garment))
         for name in project.skeleton.names { append(name) }

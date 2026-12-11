@@ -164,6 +164,17 @@ struct InspectorView: View {
             Picker("Learning rate", selection: Binding(get: { t.learningRate }, set: { v in edit(String(localized: "Change Learning Rate")) { $0.training.learningRate = v } })) {
                 ForEach(Array(Set([Float(3e-4), 1e-3, 3e-3, t.learningRate])).sorted(), id: \.self) { Text(verbatim: String(format: "%g", $0)).tag($0) }
             }
+            Toggle("Learning-rate decay", isOn: Binding(
+                get: { t.learningRateSchedule?.kind == .cosine },
+                set: { enabled in
+                    edit(String(localized: "Learning-rate decay")) {
+                        $0.training.learningRateSchedule = enabled ? .init(kind: .cosine) : nil
+                    }
+                }
+            ))
+            stepper("Burn-in frames", key: "burnIn", value: t.burnInFrames ?? 0, in: 0...32, step: 1) {
+                $0.training.burnInFrames = $1 == 0 ? nil : $1
+            }
             Toggle("Follow the predicted garment", isOn: Binding(
                 get: { (t.contactRefreshInterval ?? 0) > 0 },
                 set: { enabled in
