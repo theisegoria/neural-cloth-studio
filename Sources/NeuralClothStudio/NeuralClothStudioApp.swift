@@ -72,6 +72,8 @@ struct StudioCommands: Commands {
             Button("Export Model…") { OpenPanels.exportModel(studio) }.keyboardShortcut("e").disabled(studio.current?.model == nil)
             Button(studio.current?.model == nil ? "Export glTF…" : "Export Baked glTF…") { OpenPanels.exportGLTF(studio) }
                 .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(studio.current == nil)
+            Button("Export USD…") { OpenPanels.exportUSD(studio) }.disabled(studio.current == nil)
+            Button("Export Runtime…") { OpenPanels.exportRuntime(studio) }.disabled(studio.current?.model == nil)
         }
         CommandMenu("Training") {
             Button(studio.isTraining ? "Queue Training" : "Train") { studio.requestTraining() }.keyboardShortcut("r")

@@ -395,6 +395,22 @@ struct RecentProjectsCard: View {
         let panel = NSSavePanel(); panel.nameFieldStringValue = "\(studio.current?.project.name ?? String(localized: "garment")).nclothmodel"
         if panel.runModal() == .OK, let url = panel.url { studio.exportModel(to: url) }
     }
+    static func exportUSD(_ studio: StudioModel) {
+        guard let doc = studio.current else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(doc.project.name).usda"
+        panel.allowedContentTypes = ["usda", "usdz"].compactMap { UTType(filenameExtension: $0) }
+        if panel.runModal() == .OK, let url = panel.url { Task { await studio.exportUSD(to: url) } }
+    }
+
+    static func exportRuntime(_ studio: StudioModel) {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        if panel.runModal() == .OK, let url = panel.url { Task { await studio.exportRuntime(to: url) } }
+    }
+
     static func exportGLTF(_ studio: StudioModel) {
         guard let doc = studio.current else { return }
         let panel = NSSavePanel()

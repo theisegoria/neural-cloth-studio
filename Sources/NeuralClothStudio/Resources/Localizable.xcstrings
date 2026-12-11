@@ -4376,6 +4376,38 @@
         }
       }
     },
+    "Export USD…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export USD…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "USD を書き出す…"
+          }
+        }
+      }
+    },
+    "Export Runtime…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Runtime…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ランタイムを書き出す…"
+          }
+        }
+      }
+    },
     "That model was trained for a different garment.": {
       "localizations": {
         "ja": {

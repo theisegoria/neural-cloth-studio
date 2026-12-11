@@ -27,6 +27,7 @@ usage: neural-cloth demo <out.nclothproject> [--shapes N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
                           [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
                           [--dry-run N]   (no GPU: N batches through the CPU input path, step-0 model written to -o)
+       neural-cloth check <project.nclothproject> [--batches N]
        neural-cloth evaluate <project.nclothproject> <model.nclothmodel>
        neural-cloth migrate <model.nclothmodel> -o <out.nclothmodel> [--shape-joints a,b,c]
        neural-cloth scene <scene.glb|scene.gltf>
@@ -201,6 +202,15 @@ func run() throws {
         if let checkpoint { print("checkpoint \(checkpoint.path)") }
         try model.encoded().write(to: url(output), options: .atomic)
         print(String(format: "wrote %@ (%.0f s)", output as NSString, Date().timeIntervalSince(started)))
+    case "check":
+        guard args.positional.count == 1 else { throw CLIError(usage) }
+        let batches = try args.int("--batches") ?? 2
+        guard batches >= 0 else { throw CLIError("--batches must be non-negative") }
+        let project = try ClothProject.load(from: url(args.positional[0]))
+        let check = GarmentCheck.run(project, batches: batches)
+        let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        print(String(decoding: try encoder.encode(check), as: UTF8.self))
+        if !check.canTrain { exit(1) }
     case "evaluate":
         guard args.positional.count == 2 else { throw CLIError(usage) }
         try evaluate(try ClothProject.load(from: url(args.positional[0])), try NeuralClothModel(data: try Data(contentsOf: url(args.positional[1]))))

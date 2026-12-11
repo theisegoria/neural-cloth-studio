@@ -361,6 +361,28 @@ final class StudioModel {
         }
     }
 
+    func exportUSD(to url: URL) async {
+        guard let doc = current else { return }
+        do {
+            try await Task.detached {
+                let data = try USDExporter.export(project: doc.project, model: doc.model, packaged: url.pathExtension.lowercased() == "usdz")
+                try data.write(to: url, options: .atomic)
+            }.value
+            cue(.exportComplete)
+        } catch { errorMessage = "\(error)" }
+    }
+
+    func exportRuntime(to directory: URL) async {
+        guard let doc = current, let model = doc.model else { return }
+        do {
+            try await Task.detached {
+                // Keep the generated files and the model together under known filenames.
+                try NeuralClothRuntimeExport.write(to: directory, model: ("garment.nclothmodel", try model.encoded()))
+            }.value
+            cue(.exportComplete)
+        } catch { errorMessage = "\(error)" }
+    }
+
     // MARK: Editing and undo
 
     /// What an inspector edit can change, so undo can put it all back (an edit that clears the model

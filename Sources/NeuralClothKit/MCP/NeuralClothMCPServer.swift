@@ -8,7 +8,7 @@ import Foundation
 /// server never replaces or deletes a file.
 public final class NeuralClothMCPServer: Sendable {
     public static let protocolVersion = "2025-06-18"
-    public static let serverVersion = "1.0.0"
+    public static let serverVersion = "2.0.0"
     public let root: URL
 
     public init(root: URL) throws {
@@ -57,6 +57,30 @@ public final class NeuralClothMCPServer: Sendable {
     static func serialize(_ object: Any) -> Data? {
         try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
     }
+    static func sanitize(_ result: [String: Any]) -> [String: Any] {
+        var nonFinite: [String] = []
+        func visit(_ value: Any, at path: String) -> Any {
+            if let object = value as? [String: Any] {
+                var output: [String: Any] = [:]
+                for key in object.keys.sorted() {
+                    output[key] = visit(object[key]!, at: path.isEmpty ? key : "\(path).\(key)")
+                }
+                return output
+            }
+            if let values = value as? [Any] {
+                return values.enumerated().map { visit($0.element, at: "\(path)[\($0.offset)]") }
+            }
+            if let number = value as? NSNumber, !number.doubleValue.isFinite {
+                nonFinite.append(path)
+                return NSNull()
+            }
+            return value
+        }
+        var output = visit(result, at: "") as! [String: Any]
+        if !nonFinite.isEmpty { output["nonFinite"] = nonFinite }
+        return output
+    }
+
     static func error(id: Any, code: Int, message: String) -> [String: Any] {
         ["jsonrpc": "2.0", "id": id, "error": ["code": code, "message": message]]
     }
@@ -86,9 +110,10 @@ public final class NeuralClothMCPServer: Sendable {
             }
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             do {
-                let value = try tool.run(self, Arguments(values: arguments))
-                let text = (try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]))
-                    .map { String(decoding: $0, as: UTF8.self) } ?? "\(value)"
+                let value = Self.sanitize(try tool.run(self, Arguments(values: arguments)))
+                guard JSONSerialization.isValidJSONObject(value) else { throw ToolError("Tool returned an invalid JSON result") }
+                let bytes = try JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+                let text = String(decoding: bytes, as: UTF8.self)
                 return result(["content": [["type": "text", "text": text]], "structuredContent": value, "isError": false])
             } catch {
                 // Tool failures are results the model can read and act on, not protocol errors.
@@ -217,6 +242,19 @@ public final class NeuralClothMCPServer: Sendable {
             value["passed"] = report.passed
             if let destination { value["wrote"] = server.relative(destination) }
             return value
+        },
+        Tool(name: "check_garment", title: "Check a garment", summary: "Validate the garment, body and motions before training. Runs on the CPU.",
+             properties: ["project": path(".nclothproject folder"),
+                          "batches": ["type": "integer", "description": "CPU dry-run batches (default 2, 0 skips the dry run)"]],
+             required: ["project"], readOnly: true) { server, a in
+            let batches = a.int("batches") ?? 2
+            guard batches >= 0 else { throw ToolError("batches must be non-negative") }
+            let project = try ClothProject.load(from: try server.input(try a.string("project")))
+            let data = try JSONEncoder().encode(GarmentCheck.run(project, batches: batches))
+            guard let report = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw ToolError("Garment check did not return a JSON object")
+            }
+            return report
         },
         Tool(name: "evaluate", title: "Evaluate a model", summary: "Mean energy per frame of the garment over every frame, plain skinning against the trained model (J).",
              properties: ["project": path(".nclothproject folder"), "model": path(".nclothmodel file")], required: ["project", "model"], readOnly: true) { server, a in

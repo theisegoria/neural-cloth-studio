@@ -311,3 +311,34 @@ func fakeRunner(stepTime: Duration = .milliseconds(2), fail: Bool = false) -> Tr
         #expect(studio.current?.model == nil)
     }
 }
+
+@MainActor struct StudioExportTests {
+    @Test func exportUSDWritesAFile() async throws {
+        let project = DemoProject.make(segments: 4, rings: 6, seconds: 1)
+        let sounds = RecordingSounds()
+        let studio = StudioModel(sounds: sounds, defaults: temporaryDefaults(), pruneCheckpoints: false)
+        studio.add(StudioDocument(url: nil, project: project, source: "Test"))
+        let folder = temporaryDirectory("usd")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("demo.usda")
+        await studio.exportUSD(to: url)
+        #expect(try String(contentsOf: url, encoding: .utf8).hasPrefix("#usda 1.0"))
+        #expect(sounds.played == [.exportComplete])
+    }
+
+    @Test func exportRuntimeRefusesExistingFiles() async throws {
+        let project = DemoProject.make(segments: 4, rings: 6, seconds: 1)
+        let model = try NeuralClothDryRun.run(project: project, batches: 1).model
+        let studio = StudioModel(defaults: temporaryDefaults(), pruneCheckpoints: false)
+        studio.add(StudioDocument(url: nil, project: project, model: model, source: "Test"))
+        let folder = temporaryDirectory("runtime")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent(NeuralClothRuntimeExport.cSourceFileName)
+        let existing = Data("existing".utf8)
+        try existing.write(to: file)
+        await studio.exportRuntime(to: folder)
+        #expect(studio.errorMessage?.contains("already exists") == true)
+        #expect(try Data(contentsOf: file) == existing)
+        #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(NeuralClothRuntimeExport.swiftFileName).path))
+    }
+}

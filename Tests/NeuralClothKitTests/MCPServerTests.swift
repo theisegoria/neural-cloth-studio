@@ -62,7 +62,7 @@ final class MCPPipeClient: @unchecked Sendable {
 
         let tools = try #require((try client.request("tools/list")["result"] as? [String: Any])?["tools"] as? [[String: Any]])
         #expect(Set(tools.compactMap { $0["name"] as? String }) == ["scene", "import", "inspect", "qualify", "evaluate", "export_gltf",
-                                                                    "export_usd", "export_runtime", "train_status"])
+                                                                    "export_usd", "export_runtime", "train_status", "check_garment"])
         #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
         #expect(!tools.contains { ($0["name"] as? String)?.contains("train") == true && $0["name"] as? String != "train_status" })
 
@@ -132,5 +132,28 @@ final class MCPPipeClient: @unchecked Sendable {
         #expect(throws: (any Error).self) { try server.output("link/escape.glb") }
         #expect(throws: (any Error).self) { try server.resolve("demo.nclothproject/../../x") }
         #expect(try server.output("new.glb").lastPathComponent == "new.glb")
+    }
+}
+
+extension MCPServerTests {
+    @Test func nonFiniteResultsAreNulled() throws {
+        let value = NeuralClothMCPServer.sanitize(["a": Double.infinity, "b": [Double.nan, 1]])
+        #expect(value["a"] is NSNull)
+        let array = try #require(value["b"] as? [Any])
+        #expect(array[0] is NSNull && array[1] as? Double == 1)
+        #expect(value["nonFinite"] as? [String] == ["a", "b[0]"])
+        #expect(JSONSerialization.isValidJSONObject(value))
+    }
+
+    @Test func checkGarmentTool() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let client = MCPPipeClient(server: try NeuralClothMCPServer(root: root))
+        defer { client.close() }
+        let result = try client.call("check_garment", ["project": "demo.nclothproject", "batches": 0])
+        #expect(!result.isError)
+        let report = try #require(result.result["structuredContent"] as? [String: Any])
+        #expect(report["issues"] != nil)
+        #expect(report["bodyWinding"] != nil)
     }
 }
