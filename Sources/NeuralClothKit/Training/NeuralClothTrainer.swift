@@ -458,6 +458,15 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         return total / Float(validationSet.count)
     }
 
+    /// Raw energy terms for the supplied windows, without changing model or optimiser state.
+    func energyTerms(ids: [TrainingDataset.FrameID], dynamic: Bool) throws -> [Float] {
+        guard ids.count == B * T else { throw ClothProjectError.invalid("energy terms need B*T frame IDs") }
+        let terms = dynamic ? dynamicTerms : staticTerms
+        let feeds = packFeeds(ids: ids, frames: dataset.inputs(for: ids)).feeds
+        let out = graph.run(with: queue, feeds: feeds, targetTensors: terms, targetOperations: nil)
+        return terms.map { read(out[$0]!)[0] }
+    }
+
     // MARK: Checkpoints
 
     /// The whole training state as it stands: every variable, the position, the sampler and the normalisation.
