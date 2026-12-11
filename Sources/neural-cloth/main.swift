@@ -154,9 +154,17 @@ func run() throws {
         }
         let stop = StopFlag()
         signal(SIGINT, SIG_IGN)
-        let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
-        source.setEventHandler { print("\nstopping after this step..."); stop.stop() }
+        let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: DispatchQueue(label: "neural-cloth.signals"))
+        source.setEventHandler {
+            if stop.isStopped || source.data > 1 {
+                signal(SIGINT, SIG_DFL)
+                _exit(130)
+            }
+            stop.stop()
+            FileHandle.standardError.write(Data("\nstopping after this step... (press Ctrl-C again to quit now)\n".utf8))
+        }
         source.resume()
+        defer { source.cancel(); signal(SIGINT, SIG_DFL) }
         let trainer = try NeuralClothTrainer(project: project)
         let started = Date()
         let checkpoint = args.options["--checkpoint"].map(url), resume = args.options["--resume"].map(url)
@@ -169,6 +177,7 @@ func run() throws {
             print(String(format: "%@ %6d/%-6d loss %12.6f | membrane %10.6f bending %10.6f gravity %10.6f collision %10.6f inertia %10.6f | %6.1f steps/s",
                          p.phase.rawValue as NSString, p.step, p.phaseSteps, p.loss, p.membrane, p.bending, p.gravity, p.collision, p.inertia, p.stepsPerSecond)
                   + (p.validation.map { String(format: " | validation %12.6f", $0) } ?? ""))
+            fflush(nil)
         }, shouldContinue: { !stop.isStopped }, checkpointURL: checkpoint,
            checkpointInterval: interval, resumeFrom: resume)
         if let checkpoint { print("checkpoint \(checkpoint.path)") }
