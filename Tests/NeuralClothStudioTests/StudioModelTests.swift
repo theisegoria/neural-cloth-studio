@@ -343,6 +343,29 @@ func fakeRunner(stepTime: Duration = .milliseconds(2), fail: Bool = false) -> Tr
     }
 }
 
+extension TrainingQueueTests {
+    @Test func lastReportIsNeverDropped() async throws {
+        let project = DemoProject.make(segments: 4, rings: 6, seconds: 1)
+        let model = try NeuralClothDryRun.run(project: project, batches: 1).model
+        let runner = TrainingRunner { project, _, _, progress, _ in
+            let steps = project.training.dynamicSteps
+            progress(.init(phase: .dynamics, step: steps, phaseSteps: steps, loss: 1, membrane: 1,
+                           bending: 0, gravity: 0, collision: 0, inertia: 0, pinning: 0, stepsPerSecond: 10))
+            return model
+        }
+        let studio = studio(RecordingSounds(), runner: runner)
+        studio.add(StudioDocument(url: nil, project: project, source: "Test"))
+        let id = try #require(studio.selection)
+        for iteration in 0..<200 {
+            studio.enqueue(id, overrides: .init())
+            try await eventually { !studio.isTraining }
+            try #require(studio.jobs.last?.progress?.step == project.training.dynamicSteps, "Iteration \(iteration)")
+            studio.jobs.removeAll()
+        }
+        try await eventually { !studio.isEvaluatingJob }
+    }
+}
+
 @MainActor struct GarmentCheckTextTests {
     @Test func everyGarmentCheckIdHasText() {
         for id in GarmentCheck.issueIDs {

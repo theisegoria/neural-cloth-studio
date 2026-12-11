@@ -66,10 +66,10 @@ extension NeuralClothModel {
                           uz: layer("gru.Uz", nil, H, H), ur: layer("gru.Ur", nil, H, H), un: layer("gru.Un", nil, H, H))
             head = layer("head.W", "head.b", H, K)
         }
-        let rates = Set(project.sequences.map(\.framesPerSecond)), timeStep = 1 / (rates.first ?? 30)
+        let framesPerSecond = project.sequences.first?.framesPerSecond ?? 30
         var header = NeuralClothModelHeader(name: project.name, garmentVertices: V, basisSize: K, driverJoints: c.driverJoints, featureSize: F,
                                             featureMean: featureMean, featureScale: featureScale, staticHidden: c.staticHidden,
-                                            dynamicHidden: H, framesPerSecond: 1 / timeStep, hasDynamics: includeDynamics)
+                                            dynamicHidden: H, framesPerSecond: framesPerSecond, hasDynamics: includeDynamics)
         if c.rootFeatures == .headingFree {
             header.schema = "neural-cloth-model/4"
             header.rootFeatures = RootFeatures.headingFree.rawValue

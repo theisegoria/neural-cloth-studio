@@ -137,7 +137,7 @@ public struct NeuralClothRuntime: Sendable {
         let bytes = [UInt8](data)
         var cursor = 0
         func u32() throws -> Int {
-            guard cursor + 4 <= bytes.count else { throw LoadError.truncated }
+            guard bytes.count - cursor >= 4 else { throw LoadError.truncated }
             defer { cursor += 4 }
             return Int(bytes[cursor]) | Int(bytes[cursor + 1]) << 8 | Int(bytes[cursor + 2]) << 16 | Int(bytes[cursor + 3]) << 24
         }
@@ -146,22 +146,32 @@ public struct NeuralClothRuntime: Sendable {
         let version = try u32()
         guard (1...4).contains(version) else { throw LoadError.unsupportedVersion }
         let headerBytes = try u32()
-        guard cursor + headerBytes <= bytes.count else { throw LoadError.truncated }
+        guard headerBytes <= bytes.count - cursor else { throw LoadError.truncated }
         let header = try JSONDecoder().decode(Header.self, from: Data(bytes[cursor..<(cursor + headerBytes)]))
         cursor += headerBytes
         guard version == 4 ? header.rootFeatures == "headingFree" && header.featureRootJoint?.isEmpty == false
                            : header.rootFeatures == nil else { throw LoadError.inconsistent }
-        guard header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize else { throw LoadError.inconsistent }
-        func floats(_ n: Int) throws -> [Float] {
-            guard cursor + 4 * n <= bytes.count else { throw LoadError.truncated }
-            defer { cursor += 4 * n }
+        let featureSize = 6 * header.driverJoints.count + (version == 1 ? 6 : 9) + 2 * (header.shapeJoints?.count ?? 0)
+        guard header.featureSize == featureSize, header.featureMean.count == featureSize, header.featureScale.count == featureSize,
+              header.garmentVertices > 0, header.basisSize > 0, !header.staticHidden.isEmpty,
+              header.staticHidden.allSatisfy({ $0 > 0 }), !header.hasDynamics || header.dynamicHidden > 0,
+              header.framesPerSecond.isFinite, header.framesPerSecond > 0 else { throw LoadError.inconsistent }
+        func floats(_ dimensions: Int...) throws -> [Float] {
+            var count = 4
+            for dimension in dimensions {
+                let (next, overflow) = count.multipliedReportingOverflow(by: dimension)
+                guard dimension > 0, !overflow, next <= bytes.count - cursor else { throw LoadError.truncated }
+                count = next
+            }
+            let n = count / 4
+            defer { cursor += count }
             return (0..<n).map { k in
                 let i = cursor + 4 * k
                 return Float(bitPattern: UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24)
             }
         }
         func dense(_ i: Int, _ o: Int, bias: Bool = true) throws -> Dense {
-            Dense(inputs: i, outputs: o, weights: try floats(i * o), bias: bias ? try floats(o) : [Float](repeating: 0, count: o))
+            Dense(inputs: i, outputs: o, weights: try floats(i, o), bias: bias ? try floats(o) : [Float](repeating: 0, count: o))
         }
         var layers: [Dense] = [], inputs = header.featureSize
         for h in header.staticHidden + [header.basisSize] { layers.append(try dense(inputs, h)); inputs = h }
@@ -171,7 +181,7 @@ public struct NeuralClothRuntime: Sendable {
             let uz = try dense(h, h, bias: false), ur = try dense(h, h, bias: false), un = try dense(h, h, bias: false)
             gru = (wz, wr, wn, uz, ur, un, try dense(h, header.basisSize))
         } else { gru = nil }
-        basis = try floats(header.basisSize * 3 * header.garmentVertices)
+        basis = try floats(header.basisSize, 3, header.garmentVertices)
         guard cursor == bytes.count else { throw LoadError.inconsistent }
         self.header = header; fileVersion = version; staticLayers = layers
     }
@@ -339,6 +349,15 @@ static double json_number(ncr_json *j) {
     return strtod(buffer, NULL);
 }
 
+static int json_dimension(ncr_json *j) {
+    double value = json_number(j);
+    if (!isfinite(value) || value < 0 || value > INT_MAX || floor(value) != value) {
+        j->failed = 1;
+        return 0;
+    }
+    return (int)value;
+}
+
 static float json_float(ncr_json *j) {
     char buffer[64]; size_t n = 0;
     json_ws(j);
@@ -348,10 +367,10 @@ static float json_float(ncr_json *j) {
     return strtof(buffer, NULL);     /* the encoder writes the shortest text that round-trips the float */
 }
 
-static void json_skip(ncr_json *j) {
+static void json_skip_value(ncr_json *j, int depth) {
     const char *s; size_t n;
     json_ws(j);
-    if (j->p >= j->end) { j->failed = 1; return; }
+    if (j->p >= j->end || depth > 64) { j->failed = 1; return; }
     switch (*j->p) {
     case '"': json_string(j, &s, &n); return;
     case '[': case '{': {
@@ -360,17 +379,23 @@ static void json_skip(ncr_json *j) {
         if (json_eat(j, close)) return;
         do {
             if (object) { json_string(j, &s, &n); if (!json_eat(j, ':')) { j->failed = 1; return; } }
-            json_skip(j);
+            json_skip_value(j, depth + 1);
         } while (!j->failed && json_eat(j, ','));
         if (!json_eat(j, close)) j->failed = 1;
         return;
     }
-    case 't': j->p += 4; return;
-    case 'f': j->p += 5; return;
-    case 'n': j->p += 4; return;
+    case 't': case 'f': case 'n': {
+        const char *literal = *j->p == 't' ? "true" : *j->p == 'f' ? "false" : "null";
+        size_t n = strlen(literal);
+        if ((size_t)(j->end - j->p) < n || memcmp(j->p, literal, n)) j->failed = 1;
+        else j->p += n;
+        return;
+    }
     default: (void)json_number(j); return;
     }
 }
+
+static void json_skip(ncr_json *j) { json_skip_value(j, 0); }
 
 static float *json_floats(ncr_json *j, int *count) {
     int capacity = 16, n = 0;
@@ -379,7 +404,12 @@ static float *json_floats(ncr_json *j, int *count) {
     if (!json_eat(j, ']')) {
         do {
             if (n == capacity) {
-                float *grown = (float *)realloc(values, sizeof(float) * (size_t)(capacity *= 2));
+                float *grown;
+                if (capacity > INT_MAX / 2 || (size_t)capacity > SIZE_MAX / (2 * sizeof(float))) {
+                    free(values); j->failed = 1; return NULL;
+                }
+                capacity *= 2;
+                grown = (float *)realloc(values, sizeof(float) * (size_t)capacity);
                 if (!grown) { free(values); j->failed = 1; return NULL; }
                 values = grown;
             }
@@ -488,6 +518,12 @@ static void json_names(ncr_json *j, char ***names, int *count) {
 static int key_is(const char *s, size_t n, const char *key) { return strlen(key) == n && memcmp(s, key, n) == 0; }
 
 /* ---- Loading */
+
+static int consume_tensor(size_t *remaining, size_t rows, size_t columns, size_t bias) {
+    if (bias > *remaining || !rows || !columns || columns > (*remaining - bias) / rows) return 0;
+    *remaining -= rows * columns + bias;
+    return 1;
+}
 static uint32_t u32le(const unsigned char *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24; }
 
 void ncr_free(ncr_model *m) {
@@ -505,7 +541,7 @@ int ncr_load(const void *data, size_t size, ncr_model **out) {
     char *root = NULL, *root_mode = NULL;
     uint32_t version;
     int hidden_count = 0, mean_count = -1, scale_count = -1, i, shapes = 0, got_drivers = 0, got_shapes = 0;
-    size_t header_size, cursor, total = 0, floats;
+    size_t header_size, cursor, remaining, total, floats;
     ncr_model *m;
     float *t;
     *out = NULL;
@@ -527,17 +563,22 @@ int ncr_load(const void *data, size_t size, ncr_model **out) {
         json_string(&j, &key, &length);
         if (j.failed || !json_eat(&j, ':')) { j.failed = 1; break; }
         json_ws(&j);
-        if (key_is(key, length, "featureSize")) m->feature_size = (int)json_number(&j);
-        else if (key_is(key, length, "basisSize")) m->basis_size = (int)json_number(&j);
-        else if (key_is(key, length, "garmentVertices")) m->vertices = (int)json_number(&j);
-        else if (key_is(key, length, "dynamicHidden")) m->hidden = (int)json_number(&j);
+        if (key_is(key, length, "featureSize")) m->feature_size = json_dimension(&j);
+        else if (key_is(key, length, "basisSize")) m->basis_size = json_dimension(&j);
+        else if (key_is(key, length, "garmentVertices")) m->vertices = json_dimension(&j);
+        else if (key_is(key, length, "dynamicHidden")) m->hidden = json_dimension(&j);
         else if (key_is(key, length, "framesPerSecond")) m->frames_per_second = (float)json_number(&j);
         else if (key_is(key, length, "hasDynamics")) { m->has_dynamics = j.p < j.end && *j.p == 't'; json_skip(&j); }
         else if (key_is(key, length, "staticHidden")) { free(hidden_sizes); hidden_sizes = json_floats(&j, &hidden_count); }
         else if (key_is(key, length, "featureMean")) { free(m->mean); m->mean = json_floats(&j, &mean_count); }
         else if (key_is(key, length, "featureScale")) { free(m->scale); m->scale = json_floats(&j, &scale_count); }
-        else if (key_is(key, length, "featureRootJoint")) { free(root); root = json_name(&j); }
-        else if (key_is(key, length, "rootFeatures")) { free(root_mode); root_mode = json_name(&j); }
+        else if (key_is(key, length, "featureRootJoint") || key_is(key, length, "rootFeatures")) {
+            char **field = key_is(key, length, "featureRootJoint") ? &root : &root_mode;
+            free(*field);
+            *field = NULL;
+            if (j.p < j.end && *j.p == 'n') json_skip(&j);
+            else *field = json_name(&j);
+        }
         else if (key_is(key, length, "driverJoints")) {
             if (got_drivers++) { j.failed = 1; break; }
             json_names(&j, &m->driver_names, &m->driver_count);
@@ -566,26 +607,43 @@ int ncr_load(const void *data, size_t size, ncr_model **out) {
         free(hidden_sizes); ncr_free(m); return NCR_ERROR_FORMAT;
     }
 
-    /* Tensor sizes, in file order. */
+    /* Budget the whole file before allocating tensor storage. */
+    cursor = 12 + header_size;
+    if ((size - cursor) % 4 != 0 || hidden_count == INT_MAX ||
+        m->vertices > INT_MAX / 3 || (size_t)hidden_count + 1 > SIZE_MAX / sizeof(ncr_dense)) {
+        free(hidden_sizes); ncr_free(m); return NCR_ERROR_FORMAT;
+    }
+    total = remaining = (size - cursor) / 4;
     m->layer_count = hidden_count + 1;
     m->layers = (ncr_dense *)calloc((size_t)m->layer_count, sizeof(ncr_dense));
     if (!m->layers) { free(hidden_sizes); ncr_free(m); return NCR_ERROR_MEMORY; }
     m->widest = m->feature_size;
     for (i = 0; i < m->layer_count; i++) {
         m->layers[i].inputs = i == 0 ? m->feature_size : m->layers[i - 1].outputs;
-        m->layers[i].outputs = i < hidden_count ? (int)hidden_sizes[i] : m->basis_size;
+        const double output = i < hidden_count ? hidden_sizes[i] : (double)m->basis_size;
+        if (!isfinite(output) || output < 1 || output > INT_MAX || floor(output) != output) {
+            free(hidden_sizes); ncr_free(m); return NCR_ERROR_FORMAT;
+        }
+        m->layers[i].outputs = (int)output;
         if (m->layers[i].outputs <= 0) { free(hidden_sizes); ncr_free(m); return NCR_ERROR_FORMAT; }
         if (m->layers[i].outputs > m->widest) m->widest = m->layers[i].outputs;
-        total += (size_t)m->layers[i].inputs * (size_t)m->layers[i].outputs + (size_t)m->layers[i].outputs;
+        if (!consume_tensor(&remaining, (size_t)m->layers[i].inputs, (size_t)m->layers[i].outputs, (size_t)m->layers[i].outputs)) {
+            free(hidden_sizes); ncr_free(m); return NCR_ERROR_FORMAT;
+        }
     }
     free(hidden_sizes);
     if (m->has_dynamics) {
         size_t f = (size_t)m->feature_size, h = (size_t)m->hidden, k = (size_t)m->basis_size;
-        total += 3 * (f * h + h) + 3 * h * h + h * k + k;
+        for (i = 0; i < 3; ++i) {
+            if (!consume_tensor(&remaining, f, h, h) || !consume_tensor(&remaining, h, h, 0)) {
+                ncr_free(m); return NCR_ERROR_FORMAT;
+            }
+        }
+        if (!consume_tensor(&remaining, h, k, k)) { ncr_free(m); return NCR_ERROR_FORMAT; }
     } else m->hidden = 0;
-    total += (size_t)m->basis_size * 3 * (size_t)m->vertices;
-    cursor = 12 + header_size;
-    if ((size - cursor) % 4 != 0 || (size - cursor) / 4 != total) { ncr_free(m); return NCR_ERROR_FORMAT; }
+    if (!consume_tensor(&remaining, (size_t)m->basis_size, 3 * (size_t)m->vertices, 0) || remaining != 0) {
+        ncr_free(m); return NCR_ERROR_FORMAT;
+    }
 
     m->tensors = (float *)malloc(sizeof(float) * (total ? total : 1));
     if (!m->tensors) { ncr_free(m); return NCR_ERROR_MEMORY; }

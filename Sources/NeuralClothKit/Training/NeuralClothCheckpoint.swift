@@ -78,8 +78,8 @@ public struct NeuralClothCheckpoint: Sendable, Equatable {
     public init(data: Data) throws {
         var cursor = 0
         func take(_ n: Int) throws -> Data {
-            guard n >= 0, cursor + n <= data.count else { throw ClothProjectError.io("checkpoint file truncated") }
-            defer { cursor += n }; return data.subdata(in: cursor..<cursor + n)
+            guard n >= 0, n <= data.count - cursor else { throw ClothProjectError.io("checkpoint file truncated") }
+            defer { cursor += n }; return data.subdata(in: (data.startIndex + cursor)..<(data.startIndex + cursor + n))
         }
         func u32() throws -> UInt32 { try take(4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) } }
         guard Array(try take(4)) == Self.magic else { throw ClothProjectError.io("not a .nclothcheckpoint file") }
@@ -94,8 +94,8 @@ public struct NeuralClothCheckpoint: Sendable, Equatable {
         var tensors: [[Float]] = []
         tensors.reserveCapacity(header.tensors.count)
         for t in header.tensors {
-            let count = t.shape.reduce(1, *), bytes = 4 * count
-            guard bytes >= 0, cursor + bytes <= data.count else { throw ClothProjectError.io("checkpoint file truncated") }
+            let bytes = try modelTensorBytes(t.shape, limit: data.count - cursor)
+            let count = bytes / MemoryLayout<Float>.stride
             let start = cursor
             tensors.append(data.withUnsafeBytes { raw in
                 [Float](unsafeUninitializedCapacity: count) { buffer, initialized in

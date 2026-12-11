@@ -208,15 +208,18 @@ extension NeuralClothModel {
     public init(data: Data) throws {
         var cursor = 0
         func take(_ n: Int) throws -> Data {
-            guard cursor + n <= data.count else { throw ClothProjectError.io("model file truncated") }
-            defer { cursor += n }; return data.subdata(in: cursor..<cursor + n)
+            guard n >= 0, n <= data.count - cursor else { throw ClothProjectError.io("model file truncated") }
+            defer { cursor += n }; return data.subdata(in: (data.startIndex + cursor)..<(data.startIndex + cursor + n))
         }
         func u32() throws -> UInt32 { try take(4).withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(as: UInt32.self)) } }
         guard Array(try take(4)) == Self.magic else { throw ClothProjectError.io("not a .nclothmodel file") }
         let version = try u32()
         guard (1...Self.version).contains(version) else { throw ClothProjectError.io("unsupported .nclothmodel version") }
         let header = try JSONDecoder().decode(NeuralClothModelHeader.self, from: try take(Int(try u32())))
-        guard header.version == version,
+        guard header.version == version, header.garmentVertices > 0, header.basisSize > 0,
+              !header.staticHidden.isEmpty, header.staticHidden.allSatisfy({ $0 > 0 }),
+              !header.hasDynamics || header.dynamicHidden > 0,
+              header.framesPerSecond.isFinite, header.framesPerSecond > 0,
               header.featureSize == 6 * header.driverJoints.count + (version == 1 ? 6 : 9) + header.shapeSize, header.featureMean.count == header.featureSize, header.featureScale.count == header.featureSize
         else { throw ClothProjectError.io("model header is inconsistent") }
         guard version == 4 ? header.rootHeadingFree : header.rootFeatures == nil else {
@@ -232,9 +235,12 @@ extension NeuralClothModel {
                 }
             }
         }
-        func floats(_ n: Int) throws -> [Float] { try take(4 * n).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) } }
+        func floats(_ dimensions: Int...) throws -> [Float] {
+            let bytes = try modelTensorBytes(dimensions, limit: data.count - cursor)
+            return try take(bytes).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
+        }
         func dense(_ i: Int, _ o: Int, bias: Bool = true) throws -> DenseLayer {
-            DenseLayer(inputs: i, outputs: o, weights: try floats(i * o), bias: bias ? try floats(o) : [Float](repeating: 0, count: o))
+            DenseLayer(inputs: i, outputs: o, weights: try floats(i, o), bias: bias ? try floats(o) : [Float](repeating: 0, count: o))
         }
         var layers: [DenseLayer] = [], inputs = header.featureSize
         for h in header.staticHidden + [header.basisSize] { layers.append(try dense(inputs, h)); inputs = h }
@@ -246,10 +252,23 @@ extension NeuralClothModel {
             gru = GRUCell(inputs: f, hidden: h, wz: wz, wr: wr, wn: wn, uz: uz, ur: ur, un: un)
             output = try dense(h, header.basisSize)
         }
-        let basis = try floats(header.basisSize * 3 * header.garmentVertices)
+        let basis = try floats(header.basisSize, 3, header.garmentVertices)
         guard cursor == data.count else { throw ClothProjectError.io("model file has trailing bytes") }
         self.init(header: header, staticLayers: layers, gru: gru, dynamicOutput: output, basis: basis)
     }
+}
+
+/// Check every multiplication before slicing or allocating a tensor.
+func modelTensorBytes(_ dimensions: [Int], limit: Int) throws -> Int {
+    var bytes = MemoryLayout<Float>.stride
+    for dimension in dimensions {
+        let (next, overflow) = bytes.multipliedReportingOverflow(by: dimension)
+        guard dimension > 0, !overflow, next <= limit else {
+            throw ClothProjectError.io("tensor dimensions exceed the remaining file data")
+        }
+        bytes = next
+    }
+    return bytes
 }
 
 /// Exact-order mesh binding; float32 xyz and uint32 triangles, without SIMD padding.

@@ -88,6 +88,10 @@ extension RuntimeExportTests {
                 expected += layout.features(sequence: seq, frame: frame, skeleton: project.skeleton, gravity: gravity, shape: shape)
             }
         }
+        let damaged = folder.appendingPathComponent("oversized.nclothmodel")
+        var oversized = model
+        oversized.header.garmentVertices = Int.max
+        try oversized.encoded().write(to: damaged)
         let input = folder.appendingPathComponent("input.f32")
         try rows.withUnsafeBytes { Data($0) }.write(to: input)
         let c = folder.appendingPathComponent("features.c")
@@ -104,6 +108,10 @@ extension RuntimeExportTests {
             try #require(build.status == 0, "\(build.output)")
             let run = try #require(try runTool(binary.path, [files.model!.path, input.path, output.path]))
             try #require(run.status == 0, "\(run.output)")
+            if version == 3 {
+                let refused = try #require(try runTool(binary.path, [damaged.path, input.path, output.path + ".bad"]))
+                #expect(refused.status != 0)
+            }
             let actual = try Data(contentsOf: output).withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
             #expect(actual.count == expected.count)
             let worst = zip(actual, expected).map { abs($0 - $1) }.max() ?? .infinity
@@ -138,7 +146,9 @@ extension RuntimeExportTests {
     private static let featuresSwift = #"""
     import Foundation
     let args = CommandLine.arguments
-    let model = try NeuralClothRuntime(contentsOf: URL(fileURLWithPath: args[1]))
+    let model: NeuralClothRuntime
+    do { model = try NeuralClothRuntime(contentsOf: URL(fileURLWithPath: args[1])) }
+    catch { exit(2) }
     let bytes = try Data(contentsOf: URL(fileURLWithPath: args[2]))
     let rows = bytes.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
     var stream = NeuralClothFeatures(model: model), features: [Float] = []

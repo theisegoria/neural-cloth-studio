@@ -113,7 +113,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         K = c.basisSize; H = c.dynamicHidden; P = project.pinned.count
         let rates = Set(project.sequences.map(\.framesPerSecond))
         if c.dynamicSteps > 0, rates.count != 1 { throw NeuralClothTrainingError.mixedFrameRates }
-        timeStep = 1 / (rates.first ?? 30)
+        timeStep = 1 / (project.sequences.first?.framesPerSecond ?? 30)
         burnIn = c.burnInFrames ?? 0
         learningRate = graph.placeholder(shape: [1].ns, dataType: .float32, name: "learningRate")
         features = graph.placeholder(shape: [B, T + burnIn, F].ns, dataType: .float32, name: "features")
