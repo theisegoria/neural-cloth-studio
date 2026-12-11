@@ -265,7 +265,9 @@ public enum ClothProvenance {
         var hash = SHA256()
         func append(_ text: String) { hash.update(data: Data(text.utf8)); hash.update(data: Data([0])) }
         func word(_ value: Float) { var bits = value.bitPattern.littleEndian; withUnsafeBytes(of: &bits) { hash.update(data: Data($0)) } }
-        append(try digest(project.training)); append(topology(project.body)); append(topology(project.garment))
+        var training = project.training
+        if training.contactRefreshInterval == 0 { training.contactRefreshInterval = nil }
+        append(try digest(training)); append(topology(project.body)); append(topology(project.garment))
         for name in project.skeleton.names { append(name) }
         append(shapes(project))
         for sequence in project.sequences {

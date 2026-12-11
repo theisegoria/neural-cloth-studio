@@ -90,6 +90,7 @@ public enum NeuralClothDryRun {
     public static let modelNameSuffix = " (dry run: untrained step-0 network)"
 
     public struct Report: Sendable, Codable, Equatable {
+        public var contactRefreshInterval: Int? = nil
         public var project: String
         public var garmentVertices = 0, garmentTriangles = 0, bodyVertices = 0, joints = 0, drivers = 0
         public var sequences = 0, frames = 0, bodyShapes = 0, featureSize = 0, basisSize = 0
@@ -120,6 +121,7 @@ public enum NeuralClothDryRun {
         let c = project.training
         guard batches > 0 else { throw ClothProjectError.invalid("a dry run needs at least one batch") }
         var r = Report(project: project.name)
+        r.contactRefreshInterval = project.training.contactRefreshInterval
         r.garmentVertices = project.garment.vertices.count; r.garmentTriangles = project.garment.triangles.count
         r.bodyVertices = project.body.vertices.count; r.joints = project.skeleton.names.count; r.drivers = c.driverJoints.count
         r.sequences = project.sequences.count; r.frames = project.sequences.reduce(0) { $0 + $1.frameCount }

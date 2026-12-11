@@ -4296,6 +4296,54 @@
         }
       }
     },
+    "Follow the predicted garment": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Follow the predicted garment"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "予測した衣服の位置に追従"
+          }
+        }
+      }
+    },
+    "Refresh body contacts using a snapshot of the trained static garment.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refresh body contacts using a snapshot of the trained static garment."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習途中の静的な衣服形状を使ってボディとの接触点を更新します。"
+          }
+        }
+      }
+    },
+    "Contact refresh interval": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contact refresh interval"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "接触点の更新間隔"
+          }
+        }
+      }
+    },
     "That model was trained for a different garment.": {
       "localizations": {
         "ja": {

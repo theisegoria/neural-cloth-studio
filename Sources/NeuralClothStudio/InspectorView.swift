@@ -164,6 +164,19 @@ struct InspectorView: View {
             Picker("Learning rate", selection: Binding(get: { t.learningRate }, set: { v in edit(String(localized: "Change Learning Rate")) { $0.training.learningRate = v } })) {
                 ForEach(Array(Set([Float(3e-4), 1e-3, 3e-3, t.learningRate])).sorted(), id: \.self) { Text(verbatim: String(format: "%g", $0)).tag($0) }
             }
+            Toggle("Follow the predicted garment", isOn: Binding(
+                get: { (t.contactRefreshInterval ?? 0) > 0 },
+                set: { enabled in
+                    edit(String(localized: "Follow the predicted garment")) {
+                        $0.training.contactRefreshInterval = enabled ? 1000 : nil
+                    }
+                }
+            ))
+            .help("Refresh body contacts using a snapshot of the trained static garment.")
+            if let interval = t.contactRefreshInterval, interval > 0 {
+                stepper("Contact refresh interval", key: "contactRefresh", value: interval, in: 50...max(200_000, interval), step: 50,
+                        unit: String(localized: "steps")) { $0.training.contactRefreshInterval = $1 }
+            }
         }
     }
 

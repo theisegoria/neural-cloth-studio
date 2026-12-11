@@ -56,6 +56,8 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
     /// the validation energy. Nil or empty: none (absent from older project.json files, and omitted when nil so the
     /// training digest of a project without it is unchanged).
     public var validationSequences: [String]? = nil
+    /// Static steps between contact refreshes. Nil and zero keep the skinned contact planes.
+    public var contactRefreshInterval: Int? = nil
     /// Loss weights (dimensionless multipliers on the physical energies).
     public var weights = LossWeights()
     public init() {}
@@ -66,6 +68,9 @@ public struct TrainingConfiguration: Codable, Sendable, Equatable {
         }
         guard Set(shapeJoints ?? []).count == (shapeJoints ?? []).count, (shapeJoints ?? []).allSatisfy(jointNames.contains) else {
             throw ClothProjectError.invalid("shape joints must be unique skeleton joints")
+        }
+        if let contactRefreshInterval, contactRefreshInterval != 0 && contactRefreshInterval < 50 {
+            throw ClothProjectError.invalid("contact refresh interval must be zero or at least 50 steps")
         }
         guard (1...512).contains(basisSize), !staticHidden.isEmpty, staticHidden.allSatisfy({ (8...2048).contains($0) }),
               (8...1024).contains(dynamicHidden), (3...64).contains(window), (1...256).contains(batchSize),

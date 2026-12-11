@@ -22,7 +22,7 @@ let usage = """
 usage: neural-cloth demo <out.nclothproject> [--shapes N]
        neural-cloth inspect <project.nclothproject>
        neural-cloth qualify <project.nclothproject> [-o receipt.json] [--stride N]
-       neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N]
+       neural-cloth train <project.nclothproject> -o <model.nclothmodel> [--static-steps N] [--dynamic-steps N] [--contact-refresh N]
                           [--batch N] [--window N] [--lr X] [--basis K] [--report N]
                           [--checkpoint FILE] [--checkpoint-interval N] [--resume FILE] [--validate NAME,NAME]
                           [--dry-run N]   (no GPU: N batches through the CPU input path, step-0 model written to -o)
@@ -148,6 +148,7 @@ func run() throws {
         if let v = try args.int("--batch") { project.training.batchSize = v }
         if let v = try args.int("--window") { project.training.window = v }
         if let v = try args.int("--basis") { project.training.basisSize = v }
+        if let refresh = try args.int("--contact-refresh") { project.training.contactRefreshInterval = refresh }
         if let v = try args.float("--lr") { project.training.learningRate = v }
         if let names = args.options["--validate"] { project.training.validationSequences = names.split(separator: ",").map(String.init) }
         try project.validate()

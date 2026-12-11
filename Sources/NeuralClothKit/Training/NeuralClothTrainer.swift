@@ -51,6 +51,27 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     /// Batches are drawn one step ahead, so the CPU prepares step s+1's inputs while the GPU runs step s. Dropped on
     /// restore, so the next batch is drawn from the checkpoint's sampler state rather than the stale one.
     private var prefetch: TrainingBatchPrefetch?
+    private var contactGeneration = 0
+    private var contactSnapshot: [String: [Float]] = [:]
+    private var contactParameters: [Parameter] { staticParameters + [basis!] }
+
+    private func contactModel(values: [String: [Float]], mean: [Float], scale: [Float]) throws -> NeuralClothModel {
+        try NeuralClothModel.assemble(project: project, featureSize: F, featureMean: mean, featureScale: scale,
+                                      includeDynamics: false) { values[$0]! }
+    }
+
+    private func refreshContacts() throws {
+        let sampler = prefetch?.resumeSamplerState ?? dataset.samplerState
+        prefetch = nil
+        dataset.samplerState = sampler
+        let parameters = contactParameters
+        let out = graph.run(with: queue, feeds: [:], targetTensors: parameters.map(\.value), targetOperations: nil)
+        let values = Dictionary(uniqueKeysWithValues: parameters.map { ($0.name, read(out[$0.value]!)) })
+        let model = try contactModel(values: values, mean: dataset.featureMean, scale: dataset.featureScale)
+        contactSnapshot = values
+        contactGeneration += 1
+        dataset.setContactSource(model, generation: contactGeneration)
+    }
     private var batches: TrainingBatchPrefetch {
         if let prefetch { return prefetch }
         // Each batch is packed into the graph's input buffers on the prefetch queue, off this thread.
@@ -413,6 +434,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         if let resumeFrom { try restore(try NeuralClothCheckpoint(contentsOf: resumeFrom)) }
         let c = project.training, reportInterval = max(reportInterval, 1)
         var lastCheckpoint = resumeFrom
+        let refreshInterval = c.contactRefreshInterval ?? 0
         func save() throws {
             if let checkpointURL {
                 try checkpoint().write(to: checkpointURL)
@@ -425,6 +447,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             if phase == .statics, position.phase == .dynamics { continue }
             let first = phase == position.phase ? position.step + 1 : 1
             guard steps > 0, first <= steps else { continue }
+            if refreshInterval > 0, phase == .dynamics, position.phase != .dynamics { try refreshContacts() }
             position = (phase, first - 1)
             var clock = Date(), reported = first - 1
             for step in first...steps {
@@ -450,6 +473,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                     reports.append(p)
                     progress(p)
                 }
+                if refreshInterval > 0, phase == .statics, step % refreshInterval == 0 { try refreshContacts() }
                 if checkpointInterval > 0, step % checkpointInterval == 0, step != steps { try save() }
             }
         }
@@ -485,7 +509,7 @@ public final class NeuralClothTrainer: @unchecked Sendable {
     /// The whole training state as it stands: every variable, the position, the sampler and the normalisation.
     public func checkpoint() throws -> NeuralClothCheckpoint {
         let out = graph.run(with: queue, feeds: [:], targetTensors: variables.map(\.value), targetOperations: nil)
-        let header = NeuralClothCheckpoint.Header(
+        var header = NeuralClothCheckpoint.Header(
             projectName: project.name, topologyIdentity: ClothProvenance.topology(project.garment),
             trainingSHA256: try ClothProvenance.training(project), training: project.training,
             phase: position.phase, step: position.step,
@@ -493,7 +517,15 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             featureMean: dataset.featureMean, featureScale: dataset.featureScale,
             tensors: variables.map { .init(name: $0.name, shape: $0.shape) }, reports: reports,
             savedAt: ISO8601DateFormatter().string(from: Date()))
-        return NeuralClothCheckpoint(header: header, tensors: variables.map { read(out[$0.value]!) })
+        var tensors = variables.map { read(out[$0.value]!) }
+        if (project.training.contactRefreshInterval ?? 0) > 0 {
+            header.contactGeneration = contactGeneration
+            for p in contactParameters {
+                header.tensors.append(.init(name: "contact." + p.name, shape: p.shape))
+                tensors.append(contactSnapshot[p.name] ?? read(out[p.value]!))
+            }
+        }
+        return NeuralClothCheckpoint(header: header, tensors: tensors)
     }
 
     /// Loads a checkpoint into this trainer; the next `train` continues where it was saved. The project must be the
@@ -503,7 +535,12 @@ public final class NeuralClothTrainer: @unchecked Sendable {
         guard h.topologyIdentity == ClothProvenance.topology(project.garment) else {
             throw ClothProjectError.invalid("the checkpoint was saved for a different garment")
         }
-        guard h.tensors.count == variables.count, Set(h.tensors.map(\.name)) == Set(variables.map(\.name)),
+        let interval = project.training.contactRefreshInterval ?? 0
+        let extras = interval > 0 ? contactParameters : []
+        let names = Set(variables.map(\.name) + extras.map { "contact." + $0.name })
+        guard (h.training.contactRefreshInterval ?? 0) == interval,
+              (interval > 0 ? h.contactGeneration.map { $0 >= 0 } == true : h.contactGeneration == nil),
+              h.tensors.count == names.count, checkpoint.tensors.count == names.count, Set(h.tensors.map(\.name)) == names,
               let sampler = checkpoint.sampler else {
             throw ClothProjectError.invalid("the checkpoint's network differs from this project's")
         }
@@ -514,10 +551,22 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             }
             feeds[loader.placeholder] = tensorData(checkpoint.tensors[i], v.shape); assigns.append(loader.assign)
         }
+        var snapshot: [String: [Float]] = [:]
+        for p in extras {
+            guard let i = h.tensors.firstIndex(where: { $0.name == "contact." + p.name }), h.tensors[i].shape == p.shape else {
+                throw ClothProjectError.invalid("checkpoint contact tensor \(p.name) has the wrong shape")
+            }
+            snapshot[p.name] = checkpoint.tensors[i]
+        }
+        let generation = h.contactGeneration ?? 0
+        let source = generation > 0 ? try contactModel(values: snapshot, mean: h.featureMean, scale: h.featureScale) : nil
         prefetch = nil                       // waits for any drawn-ahead batch (packed with the old normalisation), then forgets it
         try dataset.restoreNormalisation(mean: h.featureMean, scale: h.featureScale)
         _ = graph.run(with: queue, feeds: feeds, targetTensors: [], targetOperations: assigns)
         dataset.samplerState = sampler
+        contactGeneration = generation
+        contactSnapshot = generation > 0 ? snapshot : [:]
+        if interval > 0 { dataset.setContactSource(source, generation: generation) }
         position = (h.phase, h.step); reports = h.reports
     }
 

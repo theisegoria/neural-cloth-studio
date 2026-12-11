@@ -34,6 +34,7 @@ public struct NeuralClothCheckpoint: Sendable, Equatable {
         /// Every progress report so far, so a resumed run (and `train_status`) sees the whole curve.
         public var reports: [TrainingProgress]
         public var savedAt: String
+        public var contactGeneration: Int? = nil
         /// Steps completed over both phases.
         public var completedSteps: Int { phase == .statics ? step : training.staticSteps + step }
         public var totalSteps: Int { training.staticSteps + training.dynamicSteps }

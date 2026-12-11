@@ -32,7 +32,18 @@ public final class TrainingDataset: @unchecked Sendable {
     let contactHints: [[Int32]]
     public private(set) var featureMean: [Float] = []
     public private(set) var featureScale: [Float] = []
-    private var cache: [FrameID: FrameInputs] = [:]
+    private struct CacheKey: Hashable { let id: FrameID; let generation: Int }
+    private var cache: [CacheKey: FrameInputs] = [:]
+    private var contactSource: NeuralClothModel?
+    private var contactGeneration = 0
+
+    func setContactSource(_ model: NeuralClothModel?, generation: Int) {
+        lock.lock()
+        contactSource = model
+        contactGeneration = generation
+        cache.removeAll(keepingCapacity: true)
+        lock.unlock()
+    }
     private let lock = NSLock()
     private let cacheLimit: Int
     private var random: SplitMix64
@@ -159,39 +170,51 @@ public final class TrainingDataset: @unchecked Sendable {
         var result = [FrameInputs?](repeating: nil, count: ids.count)
         var missing: [Int] = []
         lock.lock()
-        for (i, id) in ids.enumerated() { if let hit = cache[id] { result[i] = hit } else { missing.append(i) } }
+        let generation = contactGeneration, source = contactSource
+        for (i, id) in ids.enumerated() {
+            if let hit = cache[CacheKey(id: id, generation: generation)] { result[i] = hit }
+            else { missing.append(i) }
+        }
         lock.unlock()
         let missingIDs = missing.map { ids[$0] }
         let computed = DisjointWrites<FrameInputs?>(count: missingIDs.count, initial: nil)
-        DispatchQueue.concurrentPerform(iterations: missingIDs.count) { k in computed[k] = self.compute(missingIDs[k]) }
+        DispatchQueue.concurrentPerform(iterations: missingIDs.count) { k in computed[k] = self.compute(missingIDs[k], contactSource: source) }
         lock.lock()
         for (k, i) in missing.enumerated() {
             result[i] = computed[k]
-            if cache.count < cacheLimit { cache[ids[i]] = computed[k] }
+            if generation == contactGeneration, cache.count < cacheLimit {
+                cache[CacheKey(id: ids[i], generation: generation)] = computed[k]
+            }
         }
         lock.unlock()
         return result.map { $0! }
     }
 
-    private func compute(_ id: FrameID) -> FrameInputs {
+    private func compute(_ id: FrameID, contactSource: NeuralClothModel?) -> FrameInputs {
         let p = variants[id.shape], seq = p.sequences[id.sequence]
         let model = Kinematics.modelTransforms(skeleton: p.skeleton, sequence: seq, frame: id.frame)
         let matrices = Kinematics.skinningMatrices(skeleton: p.skeleton, model: model)
         var blended = [Float](repeating: 0, count: 12 * p.garment.vertices.count)
         Kinematics.blendedSkin(skin: p.garment.skin, matrices: matrices, into: &blended, offset: 0)
         let garmentBase = Kinematics.skin(p.garment.vertices, skin: p.garment.skin, matrices: matrices)
+        let gravity = seq.gravity ?? p.material.gravity
+        let features = layout.features(sequence: seq, frame: id.frame, skeleton: p.skeleton, gravity: gravity, shape: shapeInputs[id.shape])
+        let predicted: [SIMD3<Float>]? = contactSource.map { model in
+            let displaced = zip(p.garment.vertices, model.displacement(weights: model.staticWeights(features))).map(+)
+            return Kinematics.skin(displaced, skin: p.garment.skin, matrices: matrices)
+        }
         let body = Kinematics.skin(p.body.vertices, skin: p.body.skin, matrices: matrices)
         let surface = TriangleContactSearch(topology: contactTopologies[id.shape], positions: body)
         let hints = contactHints[id.shape]
         var points = [Float](repeating: 0, count: 3 * garmentBase.count), normals = points
         for (v, x) in garmentBase.enumerated() {
-            let hit = surface.nearest(x, hint: Int(hints[v]))!
+            let base = surface.nearest(x, hint: Int(hints[v]))!
+            let hit = predicted.flatMap { surface.nearest($0[v], hint: base.triangle) } ?? base
             points[3 * v] = hit.point.x; points[3 * v + 1] = hit.point.y; points[3 * v + 2] = hit.point.z
             normals[3 * v] = hit.normal.x; normals[3 * v + 1] = hit.normal.y; normals[3 * v + 2] = hit.normal.z
         }
         let pins = p.pinned.flatMap { v -> [Float] in let x = garmentBase[Int(v)]; return [x.x, x.y, x.z] }
-        let gravity = seq.gravity ?? p.material.gravity
-        return FrameInputs(features: layout.features(sequence: seq, frame: id.frame, skeleton: p.skeleton, gravity: gravity, shape: shapeInputs[id.shape]),
+        return FrameInputs(features: features,
                            gravity: [gravity.x, gravity.y, gravity.z],
                            blendedSkin: blended, bodyPoints: points, bodyNormals: normals, pinTargets: pins)
     }
