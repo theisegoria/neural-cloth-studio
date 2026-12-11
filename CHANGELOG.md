@@ -7,6 +7,17 @@
   the shortest angular difference across a hinge. Training detects non-finite loss at the failing step and can resume
   from the last checkpoint at half the learning rate.
 
+- **Engine inputs.** The C99 and Swift runtime exports build the same fixed-rate features used by training and baking.
+- **Evaluation.** Compare inertia and pinning alongside the other energy terms. Review per-motion and held-out results.
+- **Predicted contacts.** Optionally refresh training contacts against the displaced garment and resume with the same snapshot.
+- **Optimiser options.** Train with cosine learning-rate decay, gradient clipping, or recurrent burn-in.
+- **Garment UVs.** Preserve corner UVs in projects and export them at glTF seams and over USD mesh faces.
+- **App and tool exports.** Export USD and reference runtimes from the app. Run garment checks from the CLI or MCP.
+- **Heading-free input.** Opt in to a v4 model that can reuse the root rotation features as the character turns.
+- **Japanese diagnostics.** Garment checks and import notes have Japanese text with the measured values.
+- **SwiftPM app packaging.** Use the app version and file type declarations from the Xcode project and compile both languages.
+- **File validation.** Reject oversized model and checkpoint tensors and use the first motion's rate for mixed-rate static runs.
+
 ## 2.0.0 — 2026-12-08
 - **Release:** built through the Xcode project with automatic signing; Developer ID signed, not notarized (first launch:
   System Settings > Privacy & Security > Open Anyway). The `neural-cloth` tool now ships inside the app

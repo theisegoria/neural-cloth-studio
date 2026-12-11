@@ -26,7 +26,7 @@ needs no cloth sync.
 | Product | What it is |
 |---|---|
 | **Neural Cloth Studio.app** | A Liquid Glass app. Import a scene, tune the fabric and the network, train with live energy charts, then compare plain skinning and neural cloth in a 3D viewport with stretch and body-contact overlays. |
-| `neural-cloth` | The CLI: `scene`, `import`, `demo`, `inspect`, `train`, `evaluate`, `export-gltf`. |
+| `neural-cloth` | The CLI: `scene`, `import`, `demo`, `inspect`, `qualify`, `check`, `train`, `evaluate`, `migrate`, `export-gltf`, `export-usd`, `export-runtime`, `mcp`. |
 | `NeuralClothKit` | The Swift library: glTF import and export, the project format, physics energies, the MPSGraph trainer and the model format. |
 | `Samples/` | `Shirt.glb`, a mannequin in a loose T-shirt with two motions, and the headless Blender script that builds it. |
 
@@ -47,7 +47,7 @@ screenshot tour. Without Xcode's IDE:
 
 ```sh
 Scripts/make-app.sh                                   # SwiftPM build of the app and the CLI into ./build
-swift test                                            # library tests
+swift test                                            # library and app tests
 Scripts/release.sh   # archive, Developer ID export, notarization with the Apple ID signed in to Xcode, DMG
 Scripts/release.sh --signed-only   # the same without notarization
 ```
@@ -55,10 +55,15 @@ Scripts/release.sh --signed-only   # the same without notarization
 The project is generated from `project.yml` with [XcodeGen](https://github.com/yonaskolb/XcodeGen). Run
 `xcodegen generate` after you add files.
 
+**Tests** use a Metal device for GPU training and parity. Set `NCS_BENCH_PROJECT` to benchmark real training input,
+`NCS_RENDER_SCREENS` and `NCS_RENDER_MODE=image|layer` for app renders, or `NCS_APPEARANCE` and `NCS_SCREENSHOT_DIR`
+for the Xcode UI tour.
+
 ## Quick start (CLI)
 ```sh
 neural-cloth scene Samples/Shirt.glb                        # list meshes and animations
 neural-cloth import Samples/Shirt.glb -o Shirt.nclothproject
+neural-cloth check Shirt.nclothproject --batches 2           # CPU garment and training-input checks
 neural-cloth train Shirt.nclothproject -o Shirt.nclothmodel  # Ctrl-C stops and keeps the model so far
 neural-cloth evaluate Shirt.nclothproject Shirt.nclothmodel  # energy per frame vs plain skinning
 neural-cloth export-gltf Shirt.nclothproject Shirt.nclothmodel -o Shirt-neural.glb
@@ -142,6 +147,7 @@ bending energy on the folds that result. Reproduce it with `neural-cloth evaluat
 - `shape.<i>.body.f32` and `shape.<i>.garment.f32`: optional per-vertex deltas for each extra body shape, with the
   garment refitted to that body;
 - `shape.<i>.rest.f32`, `shape.<i>.inverse_bind.f32`: that shape's skeleton, joints × 16 floats;
+- `garment.cornerUVs.f32`: optional UV pairs in triangle-corner order, indicated by `garmentCornerUVs` in the manifest.
 - `model.nclothmodel`: the trained model, when the app saved one with the project.
 
 A sequence may carry its own `gravity` in `project.json`, so a corpus can repeat a motion under different gravity.
