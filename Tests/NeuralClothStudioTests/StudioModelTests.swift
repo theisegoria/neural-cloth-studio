@@ -342,3 +342,13 @@ func fakeRunner(stepTime: Duration = .milliseconds(2), fail: Bool = false) -> Tr
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent(NeuralClothRuntimeExport.swiftFileName).path))
     }
 }
+
+@MainActor struct GarmentCheckTextTests {
+    @Test func everyGarmentCheckIdHasText() {
+        for id in GarmentCheck.issueIDs {
+            let issue = GarmentCheck.Issue(id: id, severity: .warning, title: "Fallback", detail: "Detail", remedy: "Remedy", fix: nil)
+            let text = GarmentCheckText.localized(issue)
+            #expect(text.title != issue.title && !text.detail.isEmpty && !text.remedy.isEmpty)
+        }
+    }
+}

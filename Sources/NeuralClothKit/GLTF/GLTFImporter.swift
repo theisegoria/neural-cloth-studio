@@ -41,10 +41,18 @@ public struct GLTFImportOptions: Sendable, Equatable {
     }
 }
 
+public struct ImportNote: Sendable, Equatable {
+    public var id: String
+    public var values: [String: Double] = [:]
+    public var text: String
+    public var names: [String] = []
+}
+
 /// A training project built from a glTF scene, with notes on everything the import changed.
 public struct GLTFImportResult: Sendable {
     public var project: ClothProject
     public var notes: [String]
+    public var structuredNotes: [ImportNote] = []
 }
 
 /// Builds training projects from glTF 2.0 scenes exported by Blender, Maya, Houdini and others.
@@ -116,7 +124,7 @@ public enum GLTFImporter {
     }
 
     static func importProject(_ doc: GLTFDocument, options: GLTFImportOptions) throws -> GLTFImportResult {
-        var notes: [String] = []
+        var notes: [ImportNote] = []
         let nodes = doc.nodes
         guard nodes.indices.contains(options.body), nodes[options.body].mesh != nil else {
             throw GLTFError.invalid("the chosen body is not a mesh")
@@ -149,7 +157,7 @@ public enum GLTFImporter {
         func visit(_ n: Int) { order.append(n); for c in children[n] ?? [] { visit(c) } }
         roots.forEach(visit)
         let synthetic = roots.count > 1
-        if synthetic { notes.append("The rig has \(roots.count) root joints; they were placed under a new \"root\" joint.") }
+        if synthetic { notes.append(.init(id: "root-group", values: ["count": Double(roots.count)], text: "The rig has \(roots.count) root joints; they were placed under a new \"root\" joint.")) }
 
         // Clips.
         let clipIndices = options.clips ?? Array(doc.animations.indices)
@@ -187,8 +195,8 @@ public enum GLTFImporter {
             clipFrames.append(max(3, Int((duration * options.framesPerSecond + 1e-3).rounded(.down)) + 1))
             clipNames.append(anim.name ?? "Animation \(c + 1)")
         }
-        if ignoredScale { notes.append("Scale animation was ignored; joints keep their rest scale.") }
-        if ignoredNonJoint { notes.append("Animation on nodes outside the rig (for example the armature object) was ignored.") }
+        if ignoredScale { notes.append(.init(id: "scale-animation", text: "Scale animation was ignored; joints keep their rest scale.")) }
+        if ignoredNonJoint { notes.append(.init(id: "outside-rig", text: "Animation on nodes outside the rig (for example the armature object) was ignored.")) }
 
         var rig: [RigJoint] = []
         var jointIndex: [Int: Int] = [:]                          // node -> rig index
@@ -260,8 +268,8 @@ public enum GLTFImporter {
                         }
                         out.joints.append(jj); out.weights.append(ww)
                     }
-                    if p.attributes["JOINTS_1"] != nil, !notes.contains(where: { $0.hasPrefix("Only the first four") }) {
-                        notes.append("Only the first four joint influences per vertex are used.")
+                    if p.attributes["JOINTS_1"] != nil, !notes.contains(where: { $0.id == "four-influences" }) {
+                        notes.append(.init(id: "four-influences", text: "Only the first four joint influences per vertex are used."))
                     }
                 }
                 if let pin = p.attributes["_PIN"] {
@@ -298,7 +306,7 @@ public enum GLTFImporter {
         // Contact normals follow the body's face winding: a body wound inward would pull the garment inside it.
         let bodyWinding = MeshWinding.oriented(body.triangles, positions: body.positions)
         body.triangles = bodyWinding.triangles
-        if let note = Self.windingNote(bodyWinding.report, what: "body") { notes.append(note) }
+        notes += windingNotes(bodyWinding.report, what: "body")
 
         var garment: MeshData
         let garmentNode = nodes[options.garment]
@@ -329,7 +337,7 @@ public enum GLTFImporter {
                 garment.positions = garment.positions.map { GLTFMath.transformPoint(m, $0) }
             }
             transferWeights(to: &garment, from: body, skinning: restSkinning)
-            notes.append("The garment's skin weights were transferred from the nearest body surface.")
+            notes.append(.init(id: "transferred-weights", text: "The garment's skin weights were transferred from the nearest body surface."))
         }
         garment = weld(garment, name: "garment", notes: &notes)
         // Garment winding changes no energy, but mixed winding shades badly: make it consistent, never turn it inside out.
@@ -339,7 +347,7 @@ public enum GLTFImporter {
             for t in garmentWinding.flipped.indices where garmentWinding.flipped[t] { uv.swapAt(t * 3 + 1, t * 3 + 2) }
             garment.cornerUVs = uv
         }
-        if let note = Self.windingNote(garmentWinding.report, what: "garment") { notes.append(note) }
+        notes += windingNotes(garmentWinding.report, what: "garment")
 
         // Drop static, unweighted root joints with a single child (for example a "root" bone
         // above the pelvis), so the training root is the joint that actually moves.
@@ -360,8 +368,8 @@ public enum GLTFImporter {
             // The child (now first in parents-first order) must be index 0.
             if child - 1 != 0 { throw GLTFError.invalid("could not re-root the rig at \(rig[child - 1].name)") }
         }
-        if collapsed.count == 1 { notes.append("The static root joint \"\(collapsed[0])\" carries no weight and was removed.") }
-        if collapsed.count > 1 { notes.append("Static root joints \(collapsed.map { "\"\($0)\"" }.joined(separator: ", ")) carry no weight and were removed.") }
+        if collapsed.count == 1 { notes.append(.init(id: "static-root", text: "The static root joint \"\(collapsed[0])\" carries no weight and was removed.", names: collapsed)) }
+        if collapsed.count > 1 { notes.append(.init(id: "static-root", text: "Static root joints \(collapsed.map { "\"\($0)\"" }.joined(separator: ", ")) carry no weight and were removed.", names: collapsed)) }
 
         // Convert to the project's skeleton and pose sequences.
         let n = rig.count
@@ -405,29 +413,48 @@ public enum GLTFImporter {
                                    pinned: garment.pinned.indices.filter { garment.pinned[$0] }.map(UInt32.init),
                                    training: training, sequences: sequences)
         do { try project.validate() } catch { throw GLTFError.invalid("\(error)") }
-        if !project.pinned.isEmpty { notes.append("\(project.pinned.count) garment vertices are pinned (from the _PIN attribute).") }
-        if let issue = GarmentCheck.scaleIssue(project) { notes.append("\(issue.title). \(issue.remedy)") }
+        if !project.pinned.isEmpty { notes.append(.init(id: "pinned", values: ["count": Double(project.pinned.count)], text: "\(project.pinned.count) garment vertices are pinned (from the _PIN attribute).")) }
+        if let issue = GarmentCheck.scaleIssue(project) { notes.append(.init(id: "scale", values: issue.values, text: "\(issue.title). \(issue.remedy)")) }
         if let m = garmentNode.mesh, let mesh = doc.meshes[safe: m], mesh.primitives.contains(where: { ($0.mode ?? 4) == 4 && $0.attributes["TEXCOORD_0"] == nil }) {
-            notes.append("The garment has no UV coordinates. Training doesn't need them, but texturing it in an engine does: unwrap it in your DCC and export again.")
+            notes.append(.init(id: "missing-uv", text: "The garment has no UV coordinates. Training doesn't need them, but texturing it in an engine does: unwrap it in your DCC and export again."))
         }
-        return GLTFImportResult(project: project, notes: notes)
+        // Legacy callers receive a single winding note per mesh, as before.
+        let windingIDs: Set<String> = ["inverted", "inconsistent", "non-orientable"]
+        var legacyNotes: [String] = [], previousWindingMesh: String?
+        for note in notes {
+            let parts = note.id.split(separator: "-", maxSplits: 1)
+            let windingMesh = parts.count == 2 && windingIDs.contains(String(parts[1])) ? String(parts[0]) : nil
+            if let windingMesh, windingMesh == previousWindingMesh { legacyNotes[legacyNotes.count - 1] += " " + note.text }
+            else { legacyNotes.append(note.text) }
+            previousWindingMesh = windingMesh
+        }
+        return GLTFImportResult(project: project, notes: legacyNotes, structuredNotes: notes)
     }
 
     /// What the import changed about a mesh's winding, or nil when nothing changed.
     static func windingNote(_ r: MeshWinding.Report, what: String) -> String? {
-        var parts: [String] = []
+        let parts = windingNotes(r, what: what)
+        return parts.isEmpty ? nil : parts.map(\.text).joined(separator: " ")
+    }
+
+    private static func windingNotes(_ r: MeshWinding.Report, what: String) -> [ImportNote] {
+        var notes: [ImportNote] = []
         if r.invertedComponents > 0 {
-            parts.append(what == "body"
+            let text = what == "body"
                 ? "The body was wound inside out (its faces pointed inward), so its winding was flipped: contact normals now point out of the body."
-                : "\(r.invertedComponents) \(what) piece(s) were wound inside out and were flipped.")
+                : "\(r.invertedComponents) \(what) piece(s) were wound inside out and were flipped."
+            notes.append(.init(id: "\(what)-inverted", values: ["count": Double(r.invertedComponents)], text: text))
         }
         if r.inconsistentComponents > 0 {
-            parts.append("\(r.flippedTriangles - r.invertedTriangles) \(what) triangles were wound against their neighbours and were flipped to match.")
+            let n = r.flippedTriangles - r.invertedTriangles
+            notes.append(.init(id: "\(what)-inconsistent", values: ["count": Double(n)],
+                               text: "\(n) \(what) triangles were wound against their neighbours and were flipped to match."))
         }
         if r.nonOrientableComponents > 0 {
-            parts.append("\(r.nonOrientableComponents) \(what) piece(s) can't be wound consistently (a twisted strip); check the mesh in your DCC.")
+            notes.append(.init(id: "\(what)-non-orientable", values: ["count": Double(r.nonOrientableComponents)],
+                               text: "\(r.nonOrientableComponents) \(what) piece(s) can't be wound consistently (a twisted strip); check the mesh in your DCC."))
         }
-        return parts.isEmpty ? nil : parts.joined(separator: " ")
+        return notes
     }
 
     private static func isStatic(_ j: RigJoint) -> Bool {
@@ -435,18 +462,18 @@ public enum GLTFImporter {
     }
 
     /// Keeps weights non-negative, summing to one; unweighted vertices follow the first joint.
-    private static func normaliseWeights(_ m: inout MeshData, notes: inout [String], what: String) {
+    private static func normaliseWeights(_ m: inout MeshData, notes: inout [ImportNote], what: String) {
         var fixed = 0
         for v in m.weights.indices {
             let w = simd_max(m.weights[v], .zero), s = w.sum()
             if s > 1e-6 { m.weights[v] = w / s } else { m.weights[v] = SIMD4(1, 0, 0, 0); m.joints[v] = .zero; fixed += 1 }
         }
-        if fixed > 0 { notes.append("\(fixed) \(what) vertices had no skin weight and now follow the root joint.") }
+        if fixed > 0 { notes.append(.init(id: "\(what)-unweighted", values: ["count": Double(fixed)], text: "\(fixed) \(what) vertices had no skin weight and now follow the root joint.")) }
     }
 
     /// Merges vertices at the same position (glTF splits them at UV and normal seams), drops
     /// degenerate and repeated triangles and vertices no triangle uses.
-    private static func weld(_ m: MeshData, name: String, notes: inout [String]) -> MeshData {
+    private static func weld(_ m: MeshData, name: String, notes: inout [ImportNote]) -> MeshData {
         let tolerance: Float = 1e-6
         var keyToIndex: [SIMD3<Int64>: UInt32] = [:], remap = [UInt32](repeating: 0, count: m.positions.count)
         var out = MeshData()
@@ -473,7 +500,7 @@ public enum GLTFImporter {
             out.triangles.append(r)
             if let uv = m.cornerUVs { out.cornerUVs?.append(contentsOf: uv[(3 * i)..<(3 * i + 3)]) }
         }
-        if removed > 0 { notes.append("\(removed) degenerate \(name) triangles were removed.") }
+        if removed > 0 { notes.append(.init(id: "\(name)-degenerate", values: ["count": Double(removed)], text: "\(removed) degenerate \(name) triangles were removed.")) }
         // Compact away unused vertices.
         var used = [Bool](repeating: false, count: out.positions.count)
         for t in out.triangles { used[Int(t.x)] = true; used[Int(t.y)] = true; used[Int(t.z)] = true }

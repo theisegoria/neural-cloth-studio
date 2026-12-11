@@ -280,7 +280,7 @@ final class StudioModel {
             do {
                 let result = try await Task.detached { try GLTFImporter.importProject(from: pending.url, options: pending.options) }.value
                 add(StudioDocument(url: nil, project: result.project, source: pending.url.lastPathComponent, isEdited: true))
-                notes = result.notes
+                notes = result.structuredNotes.isEmpty ? result.notes : result.structuredNotes.map(GarmentCheckText.localized)
                 cue(.import)
             } catch { fail(String(localized: "\(pending.url.lastPathComponent) couldn't be imported: \(String(describing: error))"), fix: .openGarmentGuide) }
         }

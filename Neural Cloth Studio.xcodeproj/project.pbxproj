@@ -35,6 +35,7 @@
 		C9F853AB6B6C69DF2310760D /* NeuralClothKit in Frameworks */ = {isa = PBXBuildFile; productRef = 57F13FFE36D582B1FEE4EF3A /* NeuralClothKit */; };
 		CE9A1E54B16352298261F066 /* DemoSleeve.nclothmodel in Resources */ = {isa = PBXBuildFile; fileRef = A4BBEDB00DDF6711F1886A5B /* DemoSleeve.nclothmodel */; };
 		CFD7EE985E70A9B75F3E1CB5 /* LossHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = B42FF0013B3422F875E50C8F /* LossHistory.swift */; };
+		DA968E0960493DA938E03D96 /* GarmentCheckText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D394FA90142ECA9EA566B20 /* GarmentCheckText.swift */; };
 		E75594541276D3A4650F412B /* TrainingQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5045F5CC47279A92744B4EA /* TrainingQueue.swift */; };
 		EDDCFE378C2F9BAC9722830B /* ViewportPinPainting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3D9BE234D81BC7E8B29221 /* ViewportPinPainting.swift */; };
 		EF02B1A0B7952727150A2FE9 /* AppSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3E8FE418207B4D22FCE674A /* AppSounds.swift */; };
@@ -77,6 +78,7 @@
 		040AB9D8A023295ED66C90D9 /* ViewportState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewportState.swift; sourceTree = "<group>"; };
 		050643FD554C6C1ABD9B15CE /* NeuralClothStudio.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = NeuralClothStudio.icon; sourceTree = "<group>"; };
 		05B254DA98034ADFAE673F32 /* NeuralClothStudioApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = NeuralClothStudioApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0D394FA90142ECA9EA566B20 /* GarmentCheckText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarmentCheckText.swift; sourceTree = "<group>"; };
 		11C04075A303A81FF037C801 /* NeuralClothStudioUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = NeuralClothStudioUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		1740AA9BC569A8B7EFE04ED2 /* GarmentCheckSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarmentCheckSheet.swift; sourceTree = "<group>"; };
 		28718D960BB253065614DC09 /* InspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorView.swift; sourceTree = "<group>"; };
@@ -164,6 +166,7 @@
 				A875E89ACE187BE3F9ACEFA1 /* ContentView.swift */,
 				6D862E703F43FD81D97496AF /* EnergyTimelineStrip.swift */,
 				1740AA9BC569A8B7EFE04ED2 /* GarmentCheckSheet.swift */,
+				0D394FA90142ECA9EA566B20 /* GarmentCheckText.swift */,
 				AE15742C94BFB347E6EF8DC9 /* ImportSheet.swift */,
 				28718D960BB253065614DC09 /* InspectorView.swift */,
 				B42FF0013B3422F875E50C8F /* LossHistory.swift */,
@@ -393,6 +396,7 @@
 				728D6808A0920877DE7D1232 /* ContentView.swift in Sources */,
 				85CC6C3CF0C0197D8C4A3939 /* EnergyTimelineStrip.swift in Sources */,
 				A4FF7A6F9DE1E341B916E884 /* GarmentCheckSheet.swift in Sources */,
+				DA968E0960493DA938E03D96 /* GarmentCheckText.swift in Sources */,
 				440BBA691E05B432ACD487C2 /* ImportSheet.swift in Sources */,
 				3108E70297BBB8143700BFBF /* InspectorView.swift in Sources */,
 				CFD7EE985E70A9B75F3E1CB5 /* LossHistory.swift in Sources */,

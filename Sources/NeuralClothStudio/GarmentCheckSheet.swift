@@ -184,9 +184,10 @@ private struct IssueRow: View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.Space.medium) {
             Image(systemName: symbol).foregroundStyle(color).frame(width: 18).accessibilityLabel(severityLabel)
             VStack(alignment: .leading, spacing: Theme.Space.tight) {
-                Text(verbatim: issue.title).font(.headline)
-                Text(verbatim: issue.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Label { Text(verbatim: issue.remedy) } icon: { Image(systemName: "wrench.and.screwdriver") }
+                let text = GarmentCheckText.localized(issue)
+                Text(text.title).font(.headline)
+                Text(text.detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Label { Text(text.remedy) } icon: { Image(systemName: "wrench.and.screwdriver") }
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let fix = issue.fix {
                     Button { apply(fix) } label: { Label("Fix Winding", systemImage: "arrow.triangle.2.circlepath") }

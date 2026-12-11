@@ -4296,6 +4296,38 @@
         }
       }
     },
+    "Export USD…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export USD…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "USD を書き出す…"
+          }
+        }
+      }
+    },
+    "Export Runtime…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Runtime…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ランタイムを書き出す…"
+          }
+        }
+      }
+    },
     "Follow the predicted garment": {
       "localizations": {
         "en": {
@@ -4376,38 +4408,6 @@
         }
       }
     },
-    "Export USD…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export USD…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "USD を書き出す…"
-          }
-        }
-      }
-    },
-    "Export Runtime…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export Runtime…"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "needs_review",
-            "value": "ランタイムを書き出す…"
-          }
-        }
-      }
-    },
     "Ignore the character’s heading": {
       "localizations": {
         "en": {
@@ -4420,6 +4420,790 @@
           "stringUnit": {
             "state": "needs_review",
             "value": "キャラクターの進行方向を無視"
+          }
+        }
+      }
+    },
+    "The project is incomplete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project is incomplete"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトに必要な情報がありません"
+          }
+        }
+      }
+    },
+    "The project failed validation. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project failed validation. %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトの検証に失敗しました。%@"
+          }
+        }
+      }
+    },
+    "Re-import the skinned body, garment, and motions, then check the inspector.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-import the skinned body, garment, and motions, then check the inspector."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "スキン付きボディ、衣服、モーションを再インポートし、インスペクタの設定を確認してください。"
+          }
+        }
+      }
+    },
+    "The body is inside out": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The body is inside out"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの面が裏返っています"
+          }
+        }
+      }
+    },
+    "%@ of %@ body triangles face inward and can pull the garment into the body.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ of %@ body triangles face inward and can pull the garment into the body."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 枚中 %@ 枚のボディの三角形が内側を向いており、衣服を内側へ引き込むことがあります。"
+          }
+        }
+      }
+    },
+    "Use Fix Winding or recalculate outside normals in Blender and export again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Fix Winding or recalculate outside normals in Blender and export again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "面の向きを修正するか、Blender で法線を外側に再計算してから再度書き出してください。"
+          }
+        }
+      }
+    },
+    "Some body faces point inward": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some body faces point inward"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの一部の面が内側を向いています"
+          }
+        }
+      }
+    },
+    "%@ body triangles face the wrong way and can push the garment into the body.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ body triangles face the wrong way and can push the garment into the body."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの %@ 枚の三角形の向きが逆で、衣服を内側へ押し込むことがあります。"
+          }
+        }
+      }
+    },
+    "Part of the body can't be wound consistently": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Part of the body can't be wound consistently"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの一部で面の向きをそろえられません"
+          }
+        }
+      }
+    },
+    "%@ body pieces have unreliable contact normals.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ body pieces have unreliable contact normals."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの %@ 個の部分で接触法線が不安定です。"
+          }
+        }
+      }
+    },
+    "Rebuild those pieces as closed surfaces or simple open sheets.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebuild those pieces as closed surfaces or simple open sheets."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "該当部分を閉じた面または単純な開いた面として作り直してください。"
+          }
+        }
+      }
+    },
+    "The garment's faces disagree": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The garment's faces disagree"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "衣服の面の向きがそろっていません"
+          }
+        }
+      }
+    },
+    "%@ garment triangles face against their neighbours and can cause dark patches.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ garment triangles face against their neighbours and can cause dark patches."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "衣服の %@ 枚の三角形が隣り合う面と逆向きで、暗い箇所が生じることがあります。"
+          }
+        }
+      }
+    },
+    "Use Fix Winding to align neighbouring faces.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Fix Winding to align neighbouring faces."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "面の向きを修正して隣り合う面の向きをそろえてください。"
+          }
+        }
+      }
+    },
+    "The garment has non-manifold edges": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The garment has non-manifold edges"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "衣服に非多様体の辺があります"
+          }
+        }
+      }
+    },
+    "%@ edges have more than two faces, so bending cannot be measured across them.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ edges have more than two faces, so bending cannot be measured across them."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@ 本の辺を 3 面以上で共有しているため、その辺の曲げを測定できません。"
+          }
+        }
+      }
+    },
+    "Select non-manifold geometry in Blender, then split or remove the extra faces and export again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select non-manifold geometry in Blender, then split or remove the extra faces and export again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Blender で非多様体の形状を選択し、余分な面を分割または削除してから再度書き出してください。"
+          }
+        }
+      }
+    },
+    "The body is %@ m tall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The body is %@ m tall"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの高さは %@ m です"
+          }
+        }
+      }
+    },
+    "The project uses metres. Centimetre-scale input makes the simulated body one hundred times too large.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The project uses metres. Centimetre-scale input makes the simulated body one hundred times too large."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトの単位はメートルです。センチメートル単位の入力ではボディがシミュレーション上で 100 倍になります。"
+          }
+        }
+      }
+    },
+    "Apply scale in Blender with unit scale set to 1.0 and export in metres.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply scale in Blender with unit scale set to 1.0 and export in metres."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "Blender で単位スケールを 1.0 に設定してスケールを適用し、メートル単位で書き出してください。"
+          }
+        }
+      }
+    },
+    "The body is only %@ m tall": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The body is only %@ m tall"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの高さはわずか %@ m です"
+          }
+        }
+      }
+    },
+    "A body drawn at this scale makes the cloth too stiff and the collision margin too thick.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A body drawn at this scale makes the cloth too stiff and the collision margin too thick."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "このスケールでは衣服が硬くなりすぎ、衝突マージンが厚くなりすぎます。"
+          }
+        }
+      }
+    },
+    "Apply the scale and export in metres.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply the scale and export in metres."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "スケールを適用し、メートル単位で書き出してください。"
+          }
+        }
+      }
+    },
+    "The garment isn't on the body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The garment isn't on the body"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "衣服がボディの位置にありません"
+          }
+        }
+      }
+    },
+    "The garment and body do not overlap in the rest pose.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The garment and body do not overlap in the rest pose."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "レストポーズで衣服とボディの範囲が重なっていません。"
+          }
+        }
+      }
+    },
+    "Apply transforms and export the garment on the character in its bind pose.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apply transforms and export the garment on the character in its bind pose."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "変換を適用し、バインドポーズのキャラクターに衣服を着せた状態で書き出してください。"
+          }
+        }
+      }
+    },
+    "The skinned garment cuts into the body": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The skinned garment cuts into the body"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "スキニングした衣服がボディに食い込んでいます"
+          }
+        }
+      }
+    },
+    "Collision accounts for %@% of the skinned garment’s energy.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collision accounts for %@% of the skinned garment’s energy."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "スキニングした衣服のエネルギーの %@％ を衝突が占めています。"
+          }
+        }
+      }
+    },
+    "Use the Body Contact overlay to see where the garment penetrates.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the Body Contact overlay to see where the garment penetrates."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディ接触オーバーレイで食い込みの位置を確認してください。"
+          }
+        }
+      }
+    },
+    "The training inputs can't be prepared": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The training inputs can't be prepared"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習入力を準備できません"
+          }
+        }
+      }
+    },
+    "The CPU dry run failed. %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CPU dry run failed. %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "CPU での試行に失敗しました。%@"
+          }
+        }
+      }
+    },
+    "Check the training window, the motion frame rates, and the held-out motions in the inspector.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the training window, the motion frame rates, and the held-out motions in the inspector."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "インスペクタで学習ウィンドウ、モーションのフレームレート、検証用モーションを確認してください。"
+          }
+        }
+      }
+    },
+    "Some body triangles have no area": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some body triangles have no area"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディに面積のない三角形があります"
+          }
+        }
+      }
+    },
+    "%@ body triangles cannot supply reliable contact normals.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ body triangles cannot supply reliable contact normals."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの %@ 枚の三角形から有効な接触法線を計算できません。"
+          }
+        }
+      }
+    },
+    "Remove degenerate faces in the source mesh and re-import the body.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove degenerate faces in the source mesh and re-import the body."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "元のメッシュから面積のない面を削除し、ボディを再インポートしてください。"
+          }
+        }
+      }
+    },
+    "The %@ rig roots were grouped under a new root joint.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ rig roots were grouped under a new root joint."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグの %@ 個のルートを新しいルートジョイントの下にまとめました。"
+          }
+        }
+      }
+    },
+    "Joints keep their rest scale. Scale animation was omitted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Joints keep their rest scale. Scale animation was omitted."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ジョイントにはレスト時のスケールを使用し、スケールアニメーションを省略しました。"
+          }
+        }
+      }
+    },
+    "Animation outside the rig was omitted.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Animation outside the rig was omitted."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "リグの外にあるノードのアニメーションを省略しました。"
+          }
+        }
+      }
+    },
+    "Each vertex uses its first four joint influences.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each vertex uses its first four joint influences."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "各頂点には最初の 4 個のジョイントの影響を使用します。"
+          }
+        }
+      }
+    },
+    "Garment skin weights were transferred from the nearest body surface.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garment skin weights were transferred from the nearest body surface."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "最も近いボディ表面から衣服にスキンウェイトを転送しました。"
+          }
+        }
+      }
+    },
+    "Unweighted static root joints were removed: %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unweighted static root joints were removed: %@."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ウェイトのない静的なルートジョイントを削除しました。%@"
+          }
+        }
+      }
+    },
+    "Unwrap the garment in your 3D editor and export it again to use textures.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unwrap the garment in your 3D editor and export it again to use textures."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "テクスチャを使うには、3D エディタで衣服の UV を展開してから再度書き出してください。"
+          }
+        }
+      }
+    },
+    "Body height is %@ m. Apply the scale and export in metres.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Body height is %@ m. Apply the scale and export in metres."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "ボディの高さは %@ m です。スケールを適用し、メートル単位で書き出してください。"
+          }
+        }
+      }
+    },
+    "%@: reversed %@ inside-out pieces.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: reversed %@ inside-out pieces."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@：裏返っていた %@ 個の部分を反転しました。"
+          }
+        }
+      }
+    },
+    "%@: aligned %@ triangles with their neighbours.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: aligned %@ triangles with their neighbours."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@：%@ 枚の三角形の向きを隣接する面に合わせました。"
+          }
+        }
+      }
+    },
+    "%@: %@ pieces have inconsistent winding. Check the source mesh.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ pieces have inconsistent winding. Check the source mesh."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@：%@ 個の部分で面の向きをそろえられません。元のメッシュを確認してください。"
+          }
+        }
+      }
+    },
+    "%@: %@ unweighted vertices now follow the root joint.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: %@ unweighted vertices now follow the root joint."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@：ウェイトのなかった %@ 個の頂点をルートジョイントに割り当てました。"
+          }
+        }
+      }
+    },
+    "%@: removed %@ degenerate triangles.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: removed %@ degenerate triangles."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "%@：面積のない三角形を %@ 枚削除しました。"
+          }
+        }
+      }
+    },
+    "Pinned %@ garment vertices from the _PIN attribute.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinned %@ garment vertices from the _PIN attribute."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "_PIN 属性から衣服の頂点を %@ 個固定しました。"
           }
         }
       }
