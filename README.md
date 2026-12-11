@@ -83,7 +83,8 @@ At each fixed simulation tick, using the model's training frame rate:
 3. Run the static MLP (ReLU hidden layers) and, if the model has dynamics, one GRU step plus its output head. Add the
    two to get the K blend weights.
 4. Apply the K blend weights to the morph targets, then skin. Hold or interpolate the weights between fixed ticks.
-   Reset both the feature history and GRU state when starting a new clip.
+   Reset both the feature history and GRU state when starting a new clip. When a UV seam splits a render vertex,
+   gather its displacement from the corresponding simulation vertex for each render vertex at the seam.
 
 The network is a few hundred thousand multiply-adds, small enough to run on the CPU per character, or batched on the
 GPU. For cutscenes or tools that only play baked animation, `export-gltf` writes the weights as a morph-weight track,

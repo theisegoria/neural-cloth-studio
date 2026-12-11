@@ -33,25 +33,53 @@ public enum GLTFExporter {
                   doubleSided: true),
         ]
 
+        struct RenderVertex: Hashable {
+            let simulationVertex: UInt32
+            let uv: SIMD2<Float>
+        }
+
         func primitive(_ mesh: SurfaceMesh, positions: [SIMD3<Float>], material: Int, skinned: Bool,
                        pinned: [UInt32] = [], targets: [[Float]] = []) -> GLTFJSON.Primitive {
+            let normals = Kinematics.vertexNormals(positions, triangles: mesh.triangles)
+            var indices = mesh.triangles.flatMap { [$0.x, $0.y, $0.z] }
+            var gather = Array(positions.indices)
+            var textureCoordinates: [SIMD2<Float>] = []
+            if material == 1, let uv = mesh.cornerUVs {
+                var renderIndices: [RenderVertex: UInt32] = [:]
+                gather.removeAll(keepingCapacity: true)
+                indices = zip(indices, uv).map { simulationVertex, coordinate in
+                    let key = RenderVertex(simulationVertex: simulationVertex, uv: coordinate)
+                    if let existing = renderIndices[key] { return existing }
+                    let index = UInt32(gather.count)
+                    renderIndices[key] = index
+                    gather.append(Int(simulationVertex))
+                    textureCoordinates.append(coordinate)
+                    return index
+                }
+            }
+            let count = gather.count
             var attributes = [
-                "POSITION": b.add(positions.flatMap { [$0.x, $0.y, $0.z] }, type: "VEC3", count: positions.count, bounds: true, target: 34962),
-                "NORMAL": b.add(Kinematics.vertexNormals(positions, triangles: mesh.triangles).flatMap { [$0.x, $0.y, $0.z] },
-                                type: "VEC3", count: positions.count, target: 34962),
+                "POSITION": b.add(gather.flatMap { let p = positions[$0]; return [p.x, p.y, p.z] }, type: "VEC3", count: count, bounds: true, target: 34962),
+                "NORMAL": b.add(gather.flatMap { let n = normals[$0]; return [n.x, n.y, n.z] }, type: "VEC3", count: count, target: 34962),
             ]
+            if !textureCoordinates.isEmpty {
+                attributes["TEXCOORD_0"] = b.add(textureCoordinates.flatMap { [$0.x, $0.y] }, type: "VEC2", count: count, target: 34962)
+            }
             if skinned {
-                attributes["JOINTS_0"] = b.add(u16: mesh.skin.joints.flatMap { [$0.x, $0.y, $0.z, $0.w] }, type: "VEC4", count: positions.count)
-                attributes["WEIGHTS_0"] = b.add(mesh.skin.weights.flatMap { [$0.x, $0.y, $0.z, $0.w] }, type: "VEC4", count: positions.count, target: 34962)
+                attributes["JOINTS_0"] = b.add(u16: gather.flatMap { let j = mesh.skin.joints[$0]; return [j.x, j.y, j.z, j.w] }, type: "VEC4", count: count)
+                attributes["WEIGHTS_0"] = b.add(gather.flatMap { let w = mesh.skin.weights[$0]; return [w.x, w.y, w.z, w.w] }, type: "VEC4", count: count, target: 34962)
             }
             if !pinned.isEmpty {
-                var pin = [Float](repeating: 0, count: positions.count)
-                for p in pinned { pin[Int(p)] = 1 }
-                attributes["_PIN"] = b.add(pin, type: "SCALAR", count: positions.count, target: 34962)
+                let pins = Set(pinned.map(Int.init))
+                let pin: [Float] = gather.map { pins.contains($0) ? 1 : 0 }
+                attributes["_PIN"] = b.add(pin, type: "SCALAR", count: count, target: 34962)
             }
-            let indices = b.add(u32: mesh.triangles.flatMap { [$0.x, $0.y, $0.z] }, count: 3 * mesh.triangles.count)
-            let morphs = targets.map { ["POSITION": b.add($0, type: "VEC3", count: positions.count, bounds: true, target: 34962)] }
-            return .init(attributes: attributes, indices: indices, mode: 4, material: material, targets: morphs.isEmpty ? nil : morphs)
+            let indexAccessor = b.add(u32: indices, count: indices.count)
+            let morphs = targets.map { target in
+                let positions = gather.flatMap { i in target[(3 * i)..<(3 * i + 3)] }
+                return ["POSITION": b.add(positions, type: "VEC3", count: count, bounds: true, target: 34962)]
+            }
+            return .init(attributes: attributes, indices: indexAccessor, mode: 4, material: material, targets: morphs.isEmpty ? nil : morphs)
         }
 
         var meshNodes: [Int] = []

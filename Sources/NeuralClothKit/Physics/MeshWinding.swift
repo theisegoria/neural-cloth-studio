@@ -36,9 +36,14 @@ public enum MeshWinding {
     /// torso without caps) whose centroid lies inside. Flat pieces keep the winding most of their triangles had.
     /// Flipping a triangle swaps its last two corners, so a mesh oriented twice is unchanged.
     public static func oriented(_ triangles: [SIMD3<UInt32>], positions: [SIMD3<Float>], outward: Bool = true) -> (triangles: [SIMD3<UInt32>], report: Report) {
+        let result = orientedWithFlips(triangles, positions: positions, outward: outward)
+        return (result.triangles, result.report)
+    }
+
+    static func orientedWithFlips(_ triangles: [SIMD3<UInt32>], positions: [SIMD3<Float>], outward: Bool = true) -> (triangles: [SIMD3<UInt32>], report: Report, flipped: [Bool]) {
         var report = Report()
         report.triangles = triangles.count
-        guard !triangles.isEmpty else { return (triangles, report) }
+        guard !triangles.isEmpty else { return (triangles, report, [Bool](repeating: false, count: triangles.count)) }
         // Directed edge uses: for each undirected edge, the triangles using it and whether they run low -> high.
         struct Use { var triangle: Int32; var ascending: Bool }
         var uses: [SIMD2<UInt32>: [Use]] = [:]
@@ -116,9 +121,9 @@ public enum MeshWinding {
             else if changed > 0 { report.inconsistentComponents += 1 }
             report.flippedTriangles += changed
         }
-        guard report.flippedTriangles > 0 else { return (triangles, report) }
+        guard report.flippedTriangles > 0 else { return (triangles, report, [Bool](repeating: false, count: triangles.count)) }
         let result = triangles.enumerated().map { t, tri in flipped[t] ? SIMD3(tri.x, tri.z, tri.y) : tri }
-        return (result, report)
+        return (result, report, flipped)
     }
 
     private static func corners(_ t: SIMD3<UInt32>, _ p: [SIMD3<Float>]) -> (SIMD3<Float>, SIMD3<Float>, SIMD3<Float>) {

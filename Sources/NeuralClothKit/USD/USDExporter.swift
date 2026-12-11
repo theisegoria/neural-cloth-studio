@@ -112,6 +112,11 @@ public enum USDExporter {
             out.line("uniform token subdivisionScheme = \"none\"")
             out.line("int[] faceVertexCounts = " + USDAWriter.ints([Int](repeating: 3, count: surface.triangles.count)))
             out.line("int[] faceVertexIndices = " + USDAWriter.ints(surface.triangles.flatMap { [Int($0.x), Int($0.y), Int($0.z)] }))
+            if let uv = surface.cornerUVs {
+                out.open("texCoord2f[] primvars:st = [" + uv.map { "(\(USDAWriter.number($0.x)), \(USDAWriter.number($0.y)))" }.joined(separator: ", ") + "] (")
+                out.line("interpolation = \"faceVarying\"")
+                out.close(")")
+            }
             out.line("point3f[] points = " + USDAWriter.vectors(surface.vertices))
             out.line("float3[] extent = " + USDAWriter.vectors(USDAWriter.extent(surface.vertices)))
             out.open("normal3f[] normals = " + USDAWriter.vectors(Kinematics.vertexNormals(surface.vertices, triangles: surface.triangles)) + " (")

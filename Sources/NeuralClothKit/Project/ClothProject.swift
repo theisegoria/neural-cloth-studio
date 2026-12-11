@@ -150,8 +150,9 @@ public struct SurfaceMesh: Sendable, Equatable {
     public var vertices: [SIMD3<Float>]
     public var triangles: [SIMD3<UInt32>]
     public var skin: Skin
-    public init(vertices: [SIMD3<Float>], triangles: [SIMD3<UInt32>], skin: Skin) {
-        self.vertices = vertices; self.triangles = triangles; self.skin = skin
+    public var cornerUVs: [SIMD2<Float>]?
+    public init(vertices: [SIMD3<Float>], triangles: [SIMD3<UInt32>], skin: Skin, cornerUVs: [SIMD2<Float>]? = nil) {
+        self.vertices = vertices; self.triangles = triangles; self.skin = skin; self.cornerUVs = cornerUVs
     }
     static func hasNoArea(_ t: SIMD3<UInt32>, positions: [SIMD3<Float>], relative: Float = 1e-6) -> Bool {
         let a = positions[Int(t.x)], b = positions[Int(t.y)], c = positions[Int(t.z)]
@@ -174,6 +175,9 @@ public struct SurfaceMesh: Sendable, Equatable {
         }
         if name == "garment", let i = degenerateTriangles().first {
             throw ClothProjectError.invalid("garment triangle \(i) has no area")
+        }
+        if let cornerUVs, cornerUVs.count != triangles.count * 3 || !cornerUVs.allSatisfy({ $0.x.isFinite && $0.y.isFinite }) {
+            throw ClothProjectError.invalid("\(name) corner UVs must contain three finite UV pairs per triangle")
         }
         try skin.validate(vertexCount: vertices.count, jointCount: jointCount)
     }

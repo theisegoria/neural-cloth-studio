@@ -158,7 +158,12 @@ extension ClothProject {
         case .orientBody:
             p.body.triangles = MeshWinding.oriented(body.triangles, positions: body.vertices).triangles
         case .orientGarment:
-            p.garment.triangles = MeshWinding.oriented(garment.triangles, positions: garment.vertices, outward: false).triangles
+            let oriented = MeshWinding.orientedWithFlips(garment.triangles, positions: garment.vertices, outward: false)
+            p.garment.triangles = oriented.triangles
+            if var uv = garment.cornerUVs {
+                for t in oriented.flipped.indices where oriented.flipped[t] { uv.swapAt(t * 3 + 1, t * 3 + 2) }
+                p.garment.cornerUVs = uv
+            }
         }
         return p
     }

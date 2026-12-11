@@ -112,6 +112,7 @@ public enum GLTFImporter {
         var weights: [SIMD4<Float>] = []
         var pinned: [Bool] = []
         var triangles: [SIMD3<UInt32>] = []
+        var cornerUVs: [SIMD2<Float>]? = nil
     }
 
     static func importProject(_ doc: GLTFDocument, options: GLTFImportOptions) throws -> GLTFImportResult {
@@ -236,6 +237,7 @@ public enum GLTFImporter {
         // Meshes.
         func read(_ nodeIndex: Int, skinMap: [Int]?) throws -> MeshData {
             var out = MeshData()
+            if nodeIndex == options.garment { out.cornerUVs = [] }
             guard let mesh = doc.meshes[safe: nodes[nodeIndex].mesh!] else { throw GLTFError.invalid("node \(nodeIndex) has no mesh") }
             for p in mesh.primitives {
                 guard (p.mode ?? 4) == 4 else { continue }
@@ -271,6 +273,17 @@ public enum GLTFImporter {
                 }
                 let indices = try p.indices.map(doc.uints) ?? (0..<UInt32(count)).map { $0 }
                 guard indices.count % 3 == 0, indices.allSatisfy({ Int($0) < count }) else { throw GLTFError.invalid("\(mesh.name ?? "a mesh") has invalid triangle indices") }
+                if out.cornerUVs != nil, !indices.isEmpty {
+                    if let accessor = p.attributes["TEXCOORD_0"] {
+                        let uv = try doc.floats(accessor)
+                        guard uv.count == 2 * count, uv.allSatisfy(\.isFinite) else {
+                            throw GLTFError.invalid("garment TEXCOORD_0 must have two finite values per vertex")
+                        }
+                        out.cornerUVs?.append(contentsOf: indices.map { SIMD2(uv[2 * Int($0)], uv[2 * Int($0) + 1]) })
+                    } else {
+                        out.cornerUVs = nil
+                    }
+                }
                 for t in stride(from: 0, to: indices.count, by: 3) {
                     out.triangles.append(SIMD3(base + indices[t], base + indices[t + 1], base + indices[t + 2]))
                 }
@@ -320,8 +333,12 @@ public enum GLTFImporter {
         }
         garment = weld(garment, name: "garment", notes: &notes)
         // Garment winding changes no energy, but mixed winding shades badly: make it consistent, never turn it inside out.
-        let garmentWinding = MeshWinding.oriented(garment.triangles, positions: garment.positions, outward: false)
+        let garmentWinding = MeshWinding.orientedWithFlips(garment.triangles, positions: garment.positions, outward: false)
         garment.triangles = garmentWinding.triangles
+        if var uv = garment.cornerUVs {
+            for t in garmentWinding.flipped.indices where garmentWinding.flipped[t] { uv.swapAt(t * 3 + 1, t * 3 + 2) }
+            garment.cornerUVs = uv
+        }
         if let note = Self.windingNote(garmentWinding.report, what: "garment") { notes.append(note) }
 
         // Drop static, unweighted root joints with a single child (for example a "root" bone
@@ -384,7 +401,7 @@ public enum GLTFImporter {
         let garmentName = garmentNode.name ?? doc.meshes[safe: garmentNode.mesh!]?.name ?? "Garment"
         let project = ClothProject(name: options.name ?? garmentName, skeleton: skeleton,
                                    body: SurfaceMesh(vertices: body.positions, triangles: body.triangles, skin: Skin(joints: body.joints, weights: body.weights)),
-                                   garment: SurfaceMesh(vertices: garment.positions, triangles: garment.triangles, skin: Skin(joints: garment.joints, weights: garment.weights)),
+                                   garment: SurfaceMesh(vertices: garment.positions, triangles: garment.triangles, skin: Skin(joints: garment.joints, weights: garment.weights), cornerUVs: garment.cornerUVs),
                                    pinned: garment.pinned.indices.filter { garment.pinned[$0] }.map(UInt32.init),
                                    training: training, sequences: sequences)
         do { try project.validate() } catch { throw GLTFError.invalid("\(error)") }
@@ -445,14 +462,16 @@ public enum GLTFImporter {
                 if !m.joints.isEmpty { out.joints.append(m.joints[i]); out.weights.append(m.weights[i]) }
             }
         }
+        if m.cornerUVs != nil { out.cornerUVs = [] }
         var removed = 0
         var seen = Set<SIMD3<UInt32>>()
-        for t in m.triangles {
+        for (i, t) in m.triangles.enumerated() {
             let r = SIMD3(remap[Int(t.x)], remap[Int(t.y)], remap[Int(t.z)])
             if SurfaceMesh.hasNoArea(r, positions: out.positions) { removed += 1; continue }
             let sorted = [r.x, r.y, r.z].sorted()
             guard seen.insert(SIMD3(sorted[0], sorted[1], sorted[2])).inserted else { continue }
             out.triangles.append(r)
+            if let uv = m.cornerUVs { out.cornerUVs?.append(contentsOf: uv[(3 * i)..<(3 * i + 3)]) }
         }
         if removed > 0 { notes.append("\(removed) degenerate \(name) triangles were removed.") }
         // Compact away unused vertices.
@@ -466,6 +485,7 @@ public enum GLTFImporter {
             if !out.joints.isEmpty { compact.joints.append(out.joints[i]); compact.weights.append(out.weights[i]) }
         }
         compact.triangles = out.triangles.map { SIMD3(newIndex[Int($0.x)], newIndex[Int($0.y)], newIndex[Int($0.z)]) }
+        compact.cornerUVs = out.cornerUVs
         return compact
     }
 

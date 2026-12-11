@@ -31,6 +31,7 @@ private struct Manifest: Codable {
     var sequences: [SequenceEntry]
     var bodyVertices: Int, bodyTriangles: Int, garmentVertices: Int, garmentTriangles: Int, pinned: Int
     var shapes: [String]?
+    var garmentCornerUVs: Bool?
     struct SequenceEntry: Codable { var name: String; var framesPerSecond: Float; var frames: Int; var translations: Bool?; var gravity: [Float]? }
 }
 
@@ -52,7 +53,8 @@ extension ClothProject {
             SurfaceMesh(vertices: try r.float3("\(prefix).vertices.f32", count: vertices),
                         triangles: try r.uint3("\(prefix).triangles.u32", count: triangles),
                         skin: Skin(joints: try r.ushort4("\(prefix).joints.u16", count: vertices),
-                                   weights: try r.float4("\(prefix).weights.f32", count: vertices)))
+                                   weights: try r.float4("\(prefix).weights.f32", count: vertices)),
+                        cornerUVs: prefix == "garment" && m.garmentCornerUVs == true ? try r.float2("garment.cornerUVs.f32", count: triangles * 3) : nil)
         }
         var sequences: [PoseSequence] = []
         for (i, s) in m.sequences.enumerated() {
@@ -91,7 +93,7 @@ extension ClothProject {
                                                                   gravity: $0.gravity.map { [$0.x, $0.y, $0.z] }) },
                          bodyVertices: body.vertices.count, bodyTriangles: body.triangles.count,
                          garmentVertices: garment.vertices.count, garmentTriangles: garment.triangles.count, pinned: pinned.count,
-                         shapes: shapes.isEmpty ? nil : shapes.map(\.name))
+                         shapes: shapes.isEmpty ? nil : shapes.map(\.name), garmentCornerUVs: garment.cornerUVs == nil ? nil : true)
         let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(m).write(to: url.appendingPathComponent("project.json"), options: .atomic)
         let w = BinaryDirectory(url: url)
@@ -103,6 +105,7 @@ extension ClothProject {
             try w.write("\(prefix).joints.u16", mesh.skin.joints.flatMap { [$0.x, $0.y, $0.z, $0.w] })
             try w.write("\(prefix).weights.f32", mesh.skin.weights.flatMap { [$0.x, $0.y, $0.z, $0.w] })
         }
+        if let uv = garment.cornerUVs { try w.write("garment.cornerUVs.f32", uv.flatMap { [$0.x, $0.y] }) }
         if !pinned.isEmpty { try w.write("garment.pinned.u32", pinned) }
         for (i, s) in sequences.enumerated() {
             try w.write("pose.\(i).rotations.f32", s.rotations.flatMap { [$0.vector.x, $0.vector.y, $0.vector.z, $0.vector.w] })
@@ -136,6 +139,10 @@ struct BinaryDirectory {
     func array<T: BitwiseCopyable>(_ name: String, count: Int, of _: T.Type) throws -> [T] {
         let d = try data(name, bytes: count * MemoryLayout<T>.stride)
         return d.withUnsafeBytes { raw in Array(raw.bindMemory(to: T.self)) }
+    }
+    func float2(_ n: String, count: Int) throws -> [SIMD2<Float>] {
+        let f = try array(n, count: count * 2, of: Float.self)
+        return (0..<count).map { SIMD2(f[2 * $0], f[2 * $0 + 1]) }
     }
     func float3(_ n: String, count: Int) throws -> [SIMD3<Float>] {
         let f = try array(n, count: count * 3, of: Float.self)
