@@ -208,7 +208,7 @@ final class StudioModel {
         let project = DemoProject.make()
         var model: NeuralClothModel?
         if let url = StudioResources.demoModel, let data = try? Data(contentsOf: url), let m = try? NeuralClothModel(data: data),
-           m.header.garmentVertices == project.garment.vertices.count { model = Self.upgraded(m).model }
+           m.compatibility(with: project).isEmpty { model = Self.upgraded(m).model }
         add(StudioDocument(url: nil, project: project, model: model, source: String(localized: "Built-in demo")))
     }
 
@@ -233,7 +233,7 @@ final class StudioModel {
             var doc = StudioDocument(url: url, project: project, source: url.lastPathComponent)
             let modelURL = url.appendingPathComponent(Self.modelFileName)
             if let data = try? Data(contentsOf: modelURL), let model = try? NeuralClothModel(data: data),
-               model.header.garmentVertices == project.garment.vertices.count {
+               model.compatibility(with: project).isEmpty {
                 let upgrade = Self.upgraded(model)
                 doc.model = upgrade.model
                 if let note = upgrade.note { notes = [note]; doc.isEdited = upgrade.model != model }
@@ -315,8 +315,14 @@ final class StudioModel {
         guard var doc = current else { errorMessage = String(localized: "Open the project the model was trained for first."); return }
         do {
             let loaded = try NeuralClothModel(data: Data(contentsOf: url))
-            guard loaded.header.garmentVertices == doc.project.garment.vertices.count else {
-                errorMessage = String(localized: "That model was trained for a different garment."); return
+            if let issue = loaded.compatibility(with: doc.project).first {
+                switch issue {
+                case .vertexCount, .topology: errorMessage = String(localized: "That model was trained for a different garment.")
+                case .missingDriver(let name): errorMessage = String(localized: "Driver joint \(name) is missing from the project.")
+                case .missingShapeJoint(let name): errorMessage = String(localized: "Shape joint \(name) is missing from the project.")
+                case .featureSize: errorMessage = String(localized: "The model feature size does not match its joints.")
+                }
+                return
             }
             let upgrade = Self.upgraded(loaded)
             doc.model = upgrade.model; doc.evaluation = nil; doc.isEdited = true; doc.revision += 1; current = doc; showNeural = true

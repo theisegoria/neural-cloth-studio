@@ -4184,6 +4184,54 @@
         }
       }
     },
+    "Driver joint %@ is missing from the project.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Driver joint %@ is missing from the project."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトにドライバージョイント %@ がありません。"
+          }
+        }
+      }
+    },
+    "Shape joint %@ is missing from the project.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shape joint %@ is missing from the project."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "プロジェクトに形状ジョイント %@ がありません。"
+          }
+        }
+      }
+    },
+    "The model feature size does not match its joints.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model feature size does not match its joints."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "モデルの特徴量数がジョイント構成と一致しません。"
+          }
+        }
+      }
+    },
     "That model was trained for a different garment.": {
       "localizations": {
         "ja": {

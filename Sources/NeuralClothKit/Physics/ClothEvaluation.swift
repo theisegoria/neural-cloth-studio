@@ -11,12 +11,7 @@ public struct ClothEvaluation: Sendable, Equatable {
 
     public static func evaluate(project: ClothProject, model: NeuralClothModel,
                                 shouldContinue: () -> Bool = { true }) throws -> ClothEvaluation {
-        guard model.header.garmentVertices == project.garment.vertices.count else {
-            throw ClothProjectError.invalid("the model was trained for a different garment")
-        }
-        if model.header.hasProvenance, model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
-            throw ClothProjectError.invalid("model topology identity differs from garment")
-        }
+        try model.checkCompatible(with: project)
         let drivers = try model.header.driverJoints.map { name in
             guard let j = project.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("driver joint \(name) is missing") }
             return j

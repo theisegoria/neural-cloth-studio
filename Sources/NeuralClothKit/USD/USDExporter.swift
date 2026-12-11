@@ -32,10 +32,7 @@ public enum NeuralClothBake {
 
     /// Refuses a model trained for another garment.
     static func check(_ model: NeuralClothModel, against project: ClothProject) throws {
-        guard model.header.garmentVertices == project.garment.vertices.count else { throw ClothProjectError.invalid("the model was trained for a different garment") }
-        if model.header.hasProvenance, model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
-            throw ClothProjectError.invalid("model topology identity differs from garment")
-        }
+        try model.checkCompatible(with: project)
     }
 }
 

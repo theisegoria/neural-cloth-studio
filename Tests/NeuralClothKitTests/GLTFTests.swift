@@ -111,7 +111,7 @@ import Testing
         func layer(_ i: Int, _ o: Int) -> DenseLayer {
             DenseLayer(inputs: i, outputs: o, weights: (0..<(i * o)).map { Float($0 % 5) * 0.02 - 0.03 }, bias: (0..<o).map { Float($0) * 0.01 })
         }
-        let header = NeuralClothModelHeader(name: "t", garmentVertices: v, basisSize: k, driverJoints: ["shoulder", "elbow"], featureSize: f,
+        let header = NeuralClothModelHeader(schema: "neural-cloth-model/1", name: "t", garmentVertices: v, basisSize: k, driverJoints: ["shoulder", "elbow"], featureSize: f,
                                             featureMean: .init(repeating: 0, count: f), featureScale: .init(repeating: 1, count: f),
                                             staticHidden: [8], dynamicHidden: 0, framesPerSecond: 30, hasDynamics: false)
         let model = NeuralClothModel(header: header, staticLayers: [layer(f, 8), layer(8, k)], gru: nil, dynamicOutput: nil,

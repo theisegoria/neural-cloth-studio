@@ -12,12 +12,7 @@ public enum GLTFExporter {
 
     static func export(project: ClothProject, model: NeuralClothModel?, includeBody: Bool, skinGarment: Bool) throws -> Data {
         try project.validate()
-        if let model, model.header.garmentVertices != project.garment.vertices.count {
-            throw GLTFError.invalid("the model was trained for a different garment")
-        }
-        if let model, model.header.schema == "neural-cloth-model/2", model.header.topologyIdentity != ClothProvenance.topology(project.garment) {
-            throw ClothProjectError.invalid("model topology identity differs from garment")
-        }
+        try model?.checkCompatible(with: project)
         var b = GLBBuilder()
         let skeleton = project.skeleton, n = skeleton.count
 
@@ -84,8 +79,6 @@ public enum GLTFExporter {
         b.json.scene = 0
 
         // One animation per pose sequence, sampled at its frames.
-        let drivers = model?.header.driverJoints.compactMap { skeleton.names.firstIndex(of: $0) } ?? []
-        if let model, drivers.count != model.header.driverJoints.count { throw GLTFError.invalid("the model's driver joints are missing from the rig") }
         b.json.animations = []
         for seq in project.sequences {
             let frames = seq.frameCount

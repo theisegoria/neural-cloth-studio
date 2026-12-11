@@ -281,3 +281,41 @@ public enum ClothProvenance {
         return SHA256.hash(data: try encoder.encode(value)).map { String(format: "%02x", $0) }.joined()
     }
 }
+
+public enum ModelCompatibilityIssue: Sendable, Equatable {
+    case vertexCount(expected: Int, found: Int), topology
+    case missingDriver(String), missingShapeJoint(String)
+    case featureSize(expected: Int, found: Int)
+
+    var message: String {
+        switch self {
+        case .vertexCount: "the model was trained for a different garment"
+        case .topology: "model topology identity differs from garment"
+        case .missingDriver(let name): "driver joint \(name) is missing"
+        case .missingShapeJoint(let name): "shape joint \(name) is missing"
+        case .featureSize: "model feature size does not match its joints"
+        }
+    }
+}
+
+extension NeuralClothModel {
+    public func compatibility(with project: ClothProject) -> [ModelCompatibilityIssue] {
+        var issues: [ModelCompatibilityIssue] = []
+        if header.garmentVertices != project.garment.vertices.count {
+            issues.append(.vertexCount(expected: project.garment.vertices.count, found: header.garmentVertices))
+        }
+        if header.hasProvenance && header.topologyIdentity != ClothProvenance.topology(project.garment) {
+            issues.append(.topology)
+        }
+        let names = Set(project.skeleton.names)
+        for name in header.driverJoints where !names.contains(name) { issues.append(.missingDriver(name)) }
+        for name in header.shapeJoints ?? [] where !names.contains(name) { issues.append(.missingShapeJoint(name)) }
+        let size = 6 * header.driverJoints.count + (header.hasProvenance ? 9 : 6) + header.shapeSize
+        if header.featureSize != size { issues.append(.featureSize(expected: size, found: header.featureSize)) }
+        return issues
+    }
+
+    public func checkCompatible(with project: ClothProject) throws {
+        if let issue = compatibility(with: project).first { throw ClothProjectError.invalid(issue.message) }
+    }
+}

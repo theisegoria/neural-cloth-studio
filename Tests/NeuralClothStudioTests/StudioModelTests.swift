@@ -274,3 +274,20 @@ func fakeRunner(stepTime: Duration = .milliseconds(2), fail: Bool = false) -> Tr
         #expect(h.count == 4 && h.lastStep == 100)
     }
 }
+
+@MainActor struct ModelImportTests {
+    @Test func importModelRefusesAnotherGarment() throws {
+        var project = DemoProject.make(segments: 4, rings: 6, seconds: 1)
+        let model = try NeuralClothDryRun.run(project: project, batches: 1).model
+        let dir = temporaryDirectory("model-import")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("other.nclothmodel")
+        try model.encoded().write(to: url)
+        project.garment.vertices[0].x += 0.001
+        let studio = StudioModel(defaults: temporaryDefaults(), pruneCheckpoints: false)
+        studio.add(StudioDocument(url: nil, project: project, source: "Test"))
+        studio.importModel(url)
+        #expect(studio.errorMessage != nil)
+        #expect(studio.current?.model == nil)
+    }
+}
