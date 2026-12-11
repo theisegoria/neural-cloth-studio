@@ -55,7 +55,7 @@ public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
     public var featureScale: [Float]
     public var staticHidden: [Int]
     public var dynamicHidden: Int
-    /// Frame rate the dynamic branch was trained at; the runtime resamples features to it.
+    /// Fixed frame rate the dynamic branch was trained at. The caller steps the runtime at this rate.
     public var framesPerSecond: Float
     public var hasDynamics: Bool
     /// Body-shape inputs after the gravity feature: bone length and radius per shape joint.

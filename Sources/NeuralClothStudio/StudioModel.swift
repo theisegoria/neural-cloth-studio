@@ -529,17 +529,11 @@ struct PosedFrame {
     /// gravity for v2+ models (the sequence's override or the material's), then shape features for models
     /// with shape inputs. Nil when the project lacks a joint the model needs.
     static func features(_ project: ClothProject, sequence: Int, frame: Int, model: NeuralClothModel) -> [Float]? {
-        let seq = project.sequences[sequence], names = project.skeleton.names
-        let drivers = model.header.driverJoints.compactMap { names.firstIndex(of: $0) }
-        guard drivers.count == model.header.driverJoints.count else { return nil }
-        let gravity = model.header.hasProvenance ? (seq.gravity ?? project.material.gravity) : nil
-        var input = Kinematics.features(skeleton: project.skeleton, sequence: seq, frame: frame, drivers: drivers, gravity: gravity)
-        if model.header.shapeSize > 0 {
-            let joints = (model.header.shapeJoints ?? []).compactMap { names.firstIndex(of: $0) }
-            guard joints.count == model.header.shapeJoints?.count else { return nil }
-            input += Kinematics.shapeFeatures(skeleton: project.skeleton, body: project.body, joints: joints)
-        }
-        return input.count == model.header.featureSize ? input : nil
+        let seq = project.sequences[sequence]
+        guard let layout = try? ClothFeatureLayout(model: model.header, skeleton: project.skeleton) else { return nil }
+        let shape = Kinematics.shapeFeatures(skeleton: project.skeleton, body: project.body, joints: layout.shapeJoints)
+        return layout.features(sequence: seq, frame: frame, skeleton: project.skeleton,
+                               gravity: seq.gravity ?? project.material.gravity, shape: shape)
     }
 
     /// `shape` previews one of the project's body shapes (pass `StudioModel.previewShape`); nil is the base body.

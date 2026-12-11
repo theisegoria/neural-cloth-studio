@@ -73,13 +73,17 @@ its name says so. Long runs take `--checkpoint FILE --checkpoint-interval N`, an
 Ctrl-C or a crash.
 
 ## Using a trained model in an engine
-Each frame:
-1. Build the feature vector: the 6D rotation (the first two columns of the rotation matrix) of each driver joint,
-   then the root's velocity and acceleration in its own frame.
+At each fixed simulation tick, using the model's training frame rate:
+1. Build the feature vector with `NeuralClothFeatures.push` (Swift) or `ncr_features` (C99). Pass unit xyzw
+   quaternions in driver-joint order, the root rotation and translation, world-space gravity, and shape
+   length/radius pairs in header order when present. The builder emits the first two columns of each driver
+   rotation, root-frame velocity and acceleration, root-frame gravity for model v2 and later, and the shape pairs.
+   The first root translation fills both missing previous samples at the start of a clip.
 2. Normalise it with the model's feature mean and scale.
 3. Run the static MLP (ReLU hidden layers) and, if the model has dynamics, one GRU step plus its output head. Add the
    two to get the K blend weights.
-4. Set the weights on the K morph targets, then skin as usual.
+4. Apply the K blend weights to the morph targets, then skin. Hold or interpolate the weights between fixed ticks.
+   Reset both the feature history and GRU state when starting a new clip.
 
 The network is a few hundred thousand multiply-adds, small enough to run on the CPU per character, or batched on the
 GPU. For cutscenes or tools that only play baked animation, `export-gltf` writes the weights as a morph-weight track,

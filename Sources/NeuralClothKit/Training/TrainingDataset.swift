@@ -17,6 +17,7 @@ public struct FrameInputs: Sendable {
 public final class TrainingDataset: @unchecked Sendable {
     public struct FrameID: Hashable, Sendable { public var sequence: Int; public var frame: Int; public var shape: Int = 0 }
     public let project: ClothProject
+    public let layout: ClothFeatureLayout
     public let drivers: [Int]
     public let featureSize: Int
     /// The project's body, then each body shape.
@@ -52,8 +53,9 @@ public final class TrainingDataset: @unchecked Sendable {
         guard validation.isEmpty || validation.contains(where: { project.sequences[$0].frameCount >= project.training.window }) else {
             throw ClothProjectError.invalid("no validation sequence is as long as the training window")
         }
-        drivers = project.training.driverJoints.map { name in project.skeleton.names.firstIndex(of: name)! }
-        featureSize = 6 * drivers.count + 9 + project.shapeInputSize
+        layout = ClothFeatureLayout(training: project.training, skeleton: project.skeleton)
+        drivers = layout.drivers
+        featureSize = layout.size
         variants = project.variants
         rests = variants.map { ClothRest(project: $0) }
         shapeInputs = variants.map { $0.shapeFeatures() }
@@ -76,7 +78,7 @@ public final class TrainingDataset: @unchecked Sendable {
         for s in trainingSequences {
             let seq = project.sequences[s]
             for f in 0..<seq.frameCount {
-                let x = Kinematics.features(skeleton: project.skeleton, sequence: project.sequences[s], frame: f, drivers: drivers, gravity: seq.gravity ?? project.material.gravity)
+                let x = layout.features(sequence: seq, frame: f, skeleton: project.skeleton, gravity: seq.gravity ?? project.material.gravity, shape: [])
                 let motion = x.count
                 for i in 0..<motion { sum[i] += Double(x[i]); sum2[i] += Double(x[i]) * Double(x[i]) }
                 n += 1
@@ -116,7 +118,7 @@ public final class TrainingDataset: @unchecked Sendable {
             let sequence = project.sequences[s], shape = shapeInputs[order % shapeInputs.count]
             var state: [Float] = []
             for f in 0..<min(sequence.frameCount, frames) {
-                let x = Kinematics.features(skeleton: project.skeleton, sequence: sequence, frame: f, drivers: drivers, gravity: sequence.gravity ?? project.material.gravity) + shape
+                let x = layout.features(sequence: sequence, frame: f, skeleton: project.skeleton, gravity: sequence.gravity ?? project.material.gravity, shape: shape)
                 let result = model.step(features: x, state: state)
                 state = result.state
                 for (k, w) in result.weights.enumerated() { peaks[k] = max(peaks[k], abs(w)) }
@@ -189,7 +191,7 @@ public final class TrainingDataset: @unchecked Sendable {
         }
         let pins = p.pinned.flatMap { v -> [Float] in let x = garmentBase[Int(v)]; return [x.x, x.y, x.z] }
         let gravity = seq.gravity ?? p.material.gravity
-        return FrameInputs(features: Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: id.frame, drivers: drivers, gravity: gravity) + shapeInputs[id.shape],
+        return FrameInputs(features: layout.features(sequence: seq, frame: id.frame, skeleton: p.skeleton, gravity: gravity, shape: shapeInputs[id.shape]),
                            gravity: [gravity.x, gravity.y, gravity.z],
                            blendedSkin: blended, bodyPoints: points, bodyNormals: normals, pinTargets: pins)
     }

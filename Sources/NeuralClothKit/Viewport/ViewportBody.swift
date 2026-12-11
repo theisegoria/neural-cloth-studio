@@ -39,10 +39,9 @@ public struct ViewportBody {
         let matrices = Kinematics.skinningMatrices(skeleton: p.skeleton, model: Kinematics.modelTransforms(skeleton: p.skeleton, sequence: seq, frame: frame))
         var garmentRest = p.garment.vertices
         if let model, model.header.garmentVertices == garmentRest.count, shapeInput.map({ !$0.isEmpty }) ?? true {
-            let drivers = model.header.driverJoints.compactMap { p.skeleton.names.firstIndex(of: $0) }
-            if drivers.count == model.header.driverJoints.count {
-                let gravity: SIMD3<Float>? = model.header.hasProvenance ? (seq.gravity ?? p.material.gravity) : nil
-                let input = Kinematics.features(skeleton: p.skeleton, sequence: seq, frame: frame, drivers: drivers, gravity: gravity) + (shapeInput ?? [])
+            if let layout = try? ClothFeatureLayout(model: model.header, skeleton: p.skeleton) {
+                let input = layout.features(sequence: seq, frame: frame, skeleton: p.skeleton,
+                                            gravity: seq.gravity ?? p.material.gravity, shape: shapeInput ?? [])
                 let (w, next) = model.step(features: input, state: state)
                 state = next
                 garmentRest = zip(garmentRest, model.displacement(weights: w)).map { $0 + $1 }

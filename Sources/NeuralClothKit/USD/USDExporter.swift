@@ -6,23 +6,12 @@ import simd
 public enum NeuralClothBake {
     /// Weights per frame (frames x K) of `sequence` on the project's own body.
     public static func weights(project: ClothProject, model: NeuralClothModel, sequence: PoseSequence) throws -> [[Float]] {
-        let h = model.header
-        let drivers = try h.driverJoints.map { name in
-            guard let j = project.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("driver joint \(name) is missing from the rig") }
-            return j
-        }
-        let shape = h.shapeSize > 0 ? Kinematics.shapeFeatures(skeleton: project.skeleton, body: project.body, joints: try (h.shapeJoints ?? []).map { name in
-            guard let j = project.skeleton.names.firstIndex(of: name) else { throw ClothProjectError.invalid("shape joint \(name) is missing from the rig") }
-            return j
-        }) : []
-        // The feature size says whether the model was trained with gravity (v2+) or without (v1).
-        let takesGravity = h.featureSize == 6 * drivers.count + 9 + h.shapeSize
-        guard takesGravity || h.featureSize == 6 * drivers.count + 6 + h.shapeSize else { throw ClothProjectError.invalid("model feature size does not match its joints") }
+        let layout = try ClothFeatureLayout(model: model.header, skeleton: project.skeleton)
+        let shape = Kinematics.shapeFeatures(skeleton: project.skeleton, body: project.body, joints: layout.shapeJoints)
         var state: [Float] = [], out: [[Float]] = []
         out.reserveCapacity(sequence.frameCount)
         for f in 0..<sequence.frameCount {
-            let x = Kinematics.features(skeleton: project.skeleton, sequence: sequence, frame: f, drivers: drivers,
-                                        gravity: takesGravity ? sequence.gravity ?? project.material.gravity : nil) + shape
+            let x = layout.features(sequence: sequence, frame: f, skeleton: project.skeleton, gravity: sequence.gravity ?? project.material.gravity, shape: shape)
             let (w, next) = model.step(features: x, state: state)
             guard w.allSatisfy(\.isFinite) else { throw ClothProjectError.invalid("the model gives non-finite weights on \(sequence.name) frame \(f)") }
             state = next; out.append(w)

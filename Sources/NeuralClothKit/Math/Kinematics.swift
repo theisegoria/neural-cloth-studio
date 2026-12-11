@@ -64,15 +64,21 @@ public enum Kinematics {
 
     /// Network input for one frame: 6D rotations of the driver joints, then the root's
     /// linear velocity and acceleration expressed in the root's own frame (finite differences;
-    /// zero at the sequence start). Length 6 * drivers + 6.
+    /// zero at the sequence start). Length 6 * drivers + 6, plus 3 when gravity is included.
     public static func features(skeleton: Skeleton, sequence: PoseSequence, frame: Int, drivers: [Int], gravity: SIMD3<Float>? = nil) -> [Float] {
-        let n = skeleton.count
-        var f: [Float] = []; f.reserveCapacity(6 * drivers.count + 6)
-        for j in drivers { f += rotation6D(sequence.rotation(frame: frame, joint: j, jointCount: n)) }
-        let dt = 1 / sequence.framesPerSecond
         let r = sequence.rootTranslations
         let p0 = r[frame], p1 = frame > 0 ? r[frame - 1] : p0, p2 = frame > 1 ? r[frame - 2] : p1
-        let toRoot = simd_float3x3(sequence.rotation(frame: frame, joint: 0, jointCount: n)).transpose
+        return features(driverRotations: drivers.map { sequence.rotation(frame: frame, joint: $0, jointCount: skeleton.count) },
+                        rootRotation: sequence.rotation(frame: frame, joint: 0, jointCount: skeleton.count),
+                        translation: p0, previous: p1, previous2: p2, framesPerSecond: sequence.framesPerSecond, gravity: gravity)
+    }
+
+    static func features(driverRotations: [simd_quatf], rootRotation: simd_quatf, translation p0: SIMD3<Float>,
+                         previous p1: SIMD3<Float>, previous2 p2: SIMD3<Float>, framesPerSecond: Float,
+                         gravity: SIMD3<Float>?) -> [Float] {
+        var f = driverRotations.flatMap(rotation6D)
+        let dt = 1 / framesPerSecond
+        let toRoot = simd_float3x3(rootRotation).transpose
         let v = toRoot * ((p0 - p1) / dt), a = toRoot * ((p0 - 2 * p1 + p2) / (dt * dt))
         f += [v.x, v.y, v.z, a.x, a.y, a.z]
         if let gravity { let g = toRoot * gravity; f += [g.x, g.y, g.z] }
