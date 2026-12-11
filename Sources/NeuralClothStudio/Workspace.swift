@@ -543,7 +543,7 @@ struct ResultsView: View {
         }
     }
     static func change(_ a: Double, _ b: Double) -> String {
-        guard a > 1e-9 else { return "" }
+        guard a.isFinite, b.isFinite, a > 1e-9 else { return "" }
         let r = b / a - 1
         // Near -100% the digits that matter are the last ones: -99.96%, not -100%.
         let digits = abs(r) < 0.1 ? 1 : (r < -0.99 ? 2 : 0)

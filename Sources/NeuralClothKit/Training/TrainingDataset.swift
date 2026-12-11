@@ -1,8 +1,8 @@
 import Foundation
 import simd
 
-/// Everything the training graph needs for one body frame. These depend only on the pose
-/// (never on the network), so they are computed once on the CPU and cached.
+/// Everything the training graph needs for one body frame, cached on the CPU. When predicted
+/// contacts are enabled, the cache is specific to the static network snapshot.
 public struct FrameInputs: Sendable {
     public var features: [Float]          // raw (unnormalised) features, length F
     public var gravity: [Float]           // 3: this frame's gravity, m/s^2

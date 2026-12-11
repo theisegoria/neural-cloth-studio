@@ -164,3 +164,32 @@ import Testing
         print("PERF c-runtime(K 64, V \(project.garment.vertices.count), MLP 256x256, GRU 128) step \(parts[0]) ns disp \(parts[1]) ns per frame (checksum \(parts[2].trimmingCharacters(in: .whitespacesAndNewlines)))")
     }
 }
+
+extension PerformanceTests {
+    @Test func optionalTrainingInputCosts() throws {
+        var project = try Self.shirt()
+        project.training.dynamicSteps = 0
+        project.training.batchSize = 4
+        let dataset = try TrainingDataset(project: project)
+        let ids = dataset.sampleWindows(batch: 4, window: project.training.window)
+        let snapshot = try randomModel(for: project, basis: project.training.basisSize,
+                                       staticHidden: project.training.staticHidden, dynamics: false)
+        var generation = 0
+        func timeContacts(_ name: String, source: NeuralClothModel?) -> [FrameInputs] {
+            Self.time(name, repeat: 3) {
+                generation += 1
+                dataset.setContactSource(source, generation: generation)
+                return dataset.inputs(for: ids)
+            }.value
+        }
+        let base = timeContacts("contacts.skinned (32 frames)", source: nil)
+        let refreshed = timeContacts("contacts.predicted (32 frames)", source: snapshot)
+        #expect(refreshed.count == base.count)
+        guard MTLCreateSystemDefaultDevice() != nil else { return }
+        let plainTrainer = try NeuralClothTrainer(project: project)
+        project.training.burnInFrames = 4
+        let burnInTrainer = try NeuralClothTrainer(project: project)
+        Self.time("feeds.pack (32 frames, no burn-in)", repeat: 8) { plainTrainer.packFeeds(ids: ids, frames: base) }
+        Self.time("feeds.pack (32 frames, 4 burn-in per window)", repeat: 8) { burnInTrainer.packFeeds(ids: ids, frames: base) }
+    }
+}

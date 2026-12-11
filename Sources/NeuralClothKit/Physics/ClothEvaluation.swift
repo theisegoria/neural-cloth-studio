@@ -80,7 +80,10 @@ public struct ClothEvaluation: Sendable, Equatable {
                     let posed = Kinematics.skin(displaced, skin: variant.garment.skin, matrices: matrices)
                     let contacts = base.map { surface.nearest($0)! }
                     let points = contacts.map(\.point), pointNormals = contacts.map(\.normal)
-                    let neuralContacts = zip(posed, contacts).map { surface.nearest($0, hint: $1.triangle)! }
+                    let neuralContacts = zip(posed, contacts).map { point, base in
+                        guard point.x.isFinite, point.y.isFinite, point.z.isFinite else { return base }
+                        return surface.nearest(point, hint: base.triangle) ?? base
+                    }
                     let pins = variant.pinned.isEmpty ? nil : variant.pinned.map { base[Int($0)] }
                     let baseHistory = if let previousBase, let olderBase { (previousBase, olderBase) } else { nil as ([SIMD3<Float>], [SIMD3<Float>])? }
                     let neuralHistory = if let previousNeural, let olderNeural { (previousNeural, olderNeural) } else { nil as ([SIMD3<Float>], [SIMD3<Float>])? }

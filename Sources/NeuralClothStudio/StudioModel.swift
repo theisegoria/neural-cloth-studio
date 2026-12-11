@@ -377,7 +377,7 @@ final class StudioModel {
         do {
             try await Task.detached {
                 // Keep the generated files and the model together under known filenames.
-                try NeuralClothRuntimeExport.write(to: directory, model: ("garment.nclothmodel", try model.encoded()))
+                _ = try NeuralClothRuntimeExport.write(to: directory, model: ("garment.nclothmodel", try model.encoded()))
             }.value
             cue(.exportComplete)
         } catch { errorMessage = "\(error)" }

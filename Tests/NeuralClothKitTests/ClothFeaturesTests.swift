@@ -45,6 +45,14 @@ extension RuntimeExportTests {
         let legacy = version == 1
         var project = tinyTrainingProject()
         project.training.shapeJoints = legacy ? nil : project.skeleton.names
+        // Nonzero root acceleration exercises the first-frame padding and reset paths.
+        for f in 0..<project.sequences[0].frameCount {
+            project.sequences[0].rootTranslations[f] = SIMD3(Float(f * f) / 16384, -Float(f) / 8192, Float(f % 3) / 32768)
+        }
+        var second = project.sequences[0]
+        second.name = "Second gravity"
+        second.gravity = [0.25, -6, 0.5]
+        project.sequences.append(second)
         if version == 4 {
             project.training.rootFeatures = .headingFree
             let heading = simd_quatf(angle: 0.65, axis: SIMD3(0, 1, 0))

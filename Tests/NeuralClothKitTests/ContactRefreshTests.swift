@@ -45,3 +45,20 @@ import Testing
         #expect(updated.map(\.pinTargets) == before.map(\.pinTargets))
     }
 }
+
+extension ContactRefreshTests {
+    @Test func flaredGarmentContactEnergy() throws {
+        var project = tinyTrainingProject(staticSteps: 125, dynamicSteps: 0)
+        project.name = "Flared test garment"
+        project.garment.vertices = project.garment.vertices.map { p in
+            let flare = 1 + 6 * max(0, p.x - 0.25)
+            return [p.x, p.y * flare, p.z * flare]
+        }
+        let reference = try NeuralClothTrainer(project: project).train()
+        let off = try ClothEvaluation.evaluate(project: project, model: reference).neural.collision
+        project.training.contactRefreshInterval = 50
+        let refreshed = try NeuralClothTrainer(project: project).train()
+        let on = try ClothEvaluation.evaluate(project: project, model: refreshed).neural.collision
+        #expect(on <= off, "Collision after refresh: \(on) J, skinned contacts: \(off) J")
+    }
+}

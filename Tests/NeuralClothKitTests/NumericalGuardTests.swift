@@ -1,4 +1,5 @@
 import Foundation
+import MetalPerformanceShadersGraph
 import simd
 import Testing
 @testable import NeuralClothKit
@@ -65,6 +66,33 @@ extension GLTFTests {
 }
 
 extension CheckpointTests {
+    @Test func nonFiniteAtStepThreeKeepsThePriorCheckpoint() throws {
+        let trainer = try NeuralClothTrainer(project: tinyTrainingProject(staticSteps: 20, dynamicSteps: 0))
+        let basis = try #require(trainer.basis)
+        let replacement = trainer.graph.placeholder(shape: basis.shape.ns, dataType: .float32, name: nil)
+        let assign = trainer.graph.assign(basis.value, tensor: replacement, name: nil)
+        let values = [Float](repeating: .nan, count: basis.shape.reduce(1, *))
+        let input = MPSGraphTensorData(device: trainer.graphDevice, data: values.withUnsafeBytes { Data($0) },
+                                       shape: basis.shape.ns, dataType: .float32)
+        let url = temporaryURL("prior.nclothcheckpoint")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var steps = 0
+        do {
+            _ = try trainer.train(reportInterval: 1000, shouldContinue: {
+                steps += 1
+                if steps == 3 {
+                    _ = trainer.graph.run(with: trainer.queue, feeds: [replacement: input], targetTensors: [], targetOperations: [assign])
+                }
+                return true
+            }, checkpointURL: url, checkpointInterval: 1)
+            Issue.record("Expected a failure at step 3")
+        } catch NeuralClothTrainingError.nonFinite(let step, let checkpoint, _) {
+            #expect(step == 3)
+            #expect(checkpoint == url)
+        }
+        #expect(try NeuralClothCheckpoint(contentsOf: url).header.step == 2)
+    }
+
     @Test func nonFiniteStopsAtTheStep() throws {
         var project = tinyTrainingProject(staticSteps: 20, dynamicSteps: 0)
         project.material.collisionMargin = 10

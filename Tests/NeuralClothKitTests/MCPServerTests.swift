@@ -157,3 +157,21 @@ extension MCPServerTests {
         #expect(report["bodyWinding"] != nil)
     }
 }
+
+extension MCPServerTests {
+    @Test func evaluateReturnsJSONForNonFiniteEnergy() throws {
+        let root = try makeRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let project = try ClothProject.load(from: root.appendingPathComponent("demo.nclothproject"))
+        var model = try randomModel(for: project, dynamics: false)
+        model.basis = .init(repeating: .greatestFiniteMagnitude, count: model.basis.count)
+        try model.encoded().write(to: root.appendingPathComponent("huge.nclothmodel"))
+        let client = MCPPipeClient(server: try NeuralClothMCPServer(root: root))
+        defer { client.close() }
+        let result = try client.call("evaluate", ["project": "demo.nclothproject", "model": "huge.nclothmodel"])
+        #expect(!result.isError)
+        let data = try #require(result.result["structuredContent"] as? [String: Any])
+        #expect((data["trained"] as? [String: Any])?["total"] is NSNull)
+        #expect((data["nonFinite"] as? [String])?.contains("trained.total") == true)
+    }
+}

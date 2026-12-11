@@ -72,7 +72,7 @@ public struct NeuralClothModelHeader: Codable, Sendable, Equatable {
         }
     }
     public var rootHeadingFree: Bool { rootFeatures == RootFeatures.headingFree.rawValue }
-    /// v2 and v3 take gravity and carry provenance.
+    /// v2 and later take gravity and carry provenance.
     public var hasProvenance: Bool { version >= 2 }
 }
 

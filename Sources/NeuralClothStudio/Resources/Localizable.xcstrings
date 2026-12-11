@@ -4856,12 +4856,12 @@
         }
       }
     },
-    "Collision accounts for %@% of the skinned garment’s energy.": {
+    "Collision accounts for %@%% of the skinned garment’s energy.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collision accounts for %@% of the skinned garment’s energy."
+            "value": "Collision accounts for %@%% of the skinned garment’s energy."
           }
         },
         "ja": {

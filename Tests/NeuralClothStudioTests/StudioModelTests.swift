@@ -323,6 +323,26 @@ func fakeRunner(stepTime: Duration = .milliseconds(2), fail: Bool = false) -> Tr
         let url = folder.appendingPathComponent("demo.usda")
         await studio.exportUSD(to: url)
         #expect(try String(contentsOf: url, encoding: .utf8).hasPrefix("#usda 1.0"))
+        let package = folder.appendingPathComponent("demo.usdz")
+        await studio.exportUSD(to: package)
+        #expect(try Data(contentsOf: package).prefix(4) == Data([0x50, 0x4b, 0x03, 0x04]))
+        #expect(sounds.played == [.exportComplete, .exportComplete])
+    }
+
+    @Test func exportRuntimeWritesSourcesAndModel() async throws {
+        let project = DemoProject.make(segments: 4, rings: 6, seconds: 1)
+        let model = try NeuralClothDryRun.run(project: project, batches: 1).model
+        let sounds = RecordingSounds()
+        let studio = StudioModel(sounds: sounds, defaults: temporaryDefaults(), pruneCheckpoints: false)
+        studio.add(StudioDocument(url: nil, project: project, model: model, source: "Test"))
+        let folder = temporaryDirectory("runtime-success")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        await studio.exportRuntime(to: folder)
+        let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        #expect(Set(names) == [NeuralClothRuntimeExport.swiftFileName, NeuralClothRuntimeExport.cHeaderFileName,
+                               NeuralClothRuntimeExport.cSourceFileName, "garment.nclothmodel"])
+        let bytes = try Data(contentsOf: folder.appendingPathComponent("garment.nclothmodel"))
+        #expect(try NeuralClothModel(data: bytes) == model)
         #expect(sounds.played == [.exportComplete])
     }
 
