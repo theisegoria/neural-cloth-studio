@@ -492,9 +492,15 @@ struct ResultsView: View {
                     .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     row("Stretch", e.skinned.membrane, e.neural.membrane)
                     row("Bending", e.skinned.bending, e.neural.bending)
+                    row("Gravity", e.skinned.gravity, e.neural.gravity)
                     row("Body collision", e.skinned.collision, e.neural.collision)
+                    if document.model?.header.hasDynamics == true { row("Inertia", e.skinned.inertia, e.neural.inertia) }
+                    if !document.project.pinned.isEmpty { row("Pinning", e.skinned.pinning, e.neural.pinning) }
                     Divider().gridCellUnsizedAxes(.horizontal)
                     row("Total", e.skinned.total, e.neural.total).fontWeight(.semibold)
+                    if let validation = e.validation {
+                        row("Held-out motions", validation.skinned.total, validation.neural.total)
+                    }
                 }
                 Text("Over \(e.frames.formatted()) frames. Lower is closer to physical cloth.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -528,11 +534,12 @@ struct ResultsView: View {
     }
 
     static func energy(_ j: Double) -> String {
-        switch abs(j) {
+        guard j.isFinite else { return "—" }
+        return switch abs(j) {
         case 0: "0 J"
         case ..<0.01: String(format: "%.1f mJ", j * 1000)
         case ..<100: String(format: "%.2f J", j)
-        default: "\(Int(j.rounded()).formatted()) J"
+        default: "\(j.formatted(.number.precision(.fractionLength(0)))) J"
         }
     }
     static func change(_ a: Double, _ b: Double) -> String {

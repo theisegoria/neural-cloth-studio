@@ -224,9 +224,19 @@ public final class NeuralClothMCPServer: Sendable {
             let model = try NeuralClothModel(data: try Data(contentsOf: try server.input(try a.string("model"))))
             let e = try ClothEvaluation.evaluate(project: project, model: model)
             func terms(_ t: ClothEnergy.Terms) -> [String: Any] {
-                ["membrane": t.membrane, "bending": t.bending, "gravity": t.gravity, "collision": t.collision, "total": t.total]
+                ["membrane": t.membrane, "bending": t.bending, "gravity": t.gravity, "collision": t.collision,
+                 "inertia": t.inertia, "pinning": t.pinning, "total": t.total]
             }
-            return ["frames": e.frames, "skinned": terms(e.skinned), "trained": terms(e.neural)]
+            let sequences: [[String: Any]] = e.sequences.map {
+                ["name": $0.name, "isValidation": $0.isValidation, "frames": $0.frames,
+                 "skinned": terms($0.skinned), "trained": terms($0.neural)]
+            }
+            var result: [String: Any] = ["frames": e.frames, "skinned": terms(e.skinned),
+                                         "trained": terms(e.neural), "sequences": sequences]
+            if let validation = e.validation {
+                result["validation"] = ["skinned": terms(validation.skinned), "trained": terms(validation.neural)]
+            }
+            return result
         },
         Tool(name: "export_gltf", title: "Export glTF", summary: "Writes the rig, body and garment, plus a model baked as morph targets and weight tracks, to a new .glb.",
              properties: ["project": path(".nclothproject folder"), "model": path("optional .nclothmodel"), "output": path("new .glb file"),

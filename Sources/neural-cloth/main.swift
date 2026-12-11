@@ -89,7 +89,17 @@ func evaluate(_ project: ClothProject, _ model: NeuralClothModel) throws {
     print("mean energy per frame over \(e.frames) frames (J)      skinned        trained")
     row("membrane", e.skinned.membrane, e.neural.membrane); row("bending", e.skinned.bending, e.neural.bending)
     row("gravity", e.skinned.gravity, e.neural.gravity); row("collision", e.skinned.collision, e.neural.collision)
+    row("inertia", e.skinned.inertia, e.neural.inertia)
+    row("pinning", e.skinned.pinning, e.neural.pinning)
     row("total", e.skinned.total, e.neural.total)
+    print("sequence totals (J)                     skinned        trained")
+    for sequence in e.sequences {
+        let label = sequence.isValidation ? "\(sequence.name) (held out)" : sequence.name
+        row(label, sequence.skinned.total, sequence.neural.total)
+    }
+    if let validation = e.validation {
+        row("held-out", validation.skinned.total, validation.neural.total)
+    }
 }
 
 /// A mesh object chosen by name (exact, then case-insensitive) or node number.
