@@ -127,6 +127,17 @@ public struct SurfaceMesh: Sendable, Equatable {
     public init(vertices: [SIMD3<Float>], triangles: [SIMD3<UInt32>], skin: Skin) {
         self.vertices = vertices; self.triangles = triangles; self.skin = skin
     }
+    static func hasNoArea(_ t: SIMD3<UInt32>, positions: [SIMD3<Float>], relative: Float = 1e-6) -> Bool {
+        let a = positions[Int(t.x)], b = positions[Int(t.y)], c = positions[Int(t.z)]
+        let scale = max(simd_length_squared(b-a), simd_length_squared(c-b), simd_length_squared(a-c))
+        let area = simd_length(simd_cross(b-a, c-a))
+        return !area.isFinite || area <= max(1e-14, relative * scale)
+    }
+
+    public func degenerateTriangles(relative: Float = 1e-6) -> [Int] {
+        triangles.indices.filter { Self.hasNoArea(triangles[$0], positions: vertices, relative: relative) }
+    }
+
     public func validate(jointCount: Int, name: String) throws {
         guard !vertices.isEmpty, !triangles.isEmpty, vertices.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
             throw ClothProjectError.invalid("\(name) mesh is empty or not finite")
@@ -134,6 +145,9 @@ public struct SurfaceMesh: Sendable, Equatable {
         let n = UInt32(vertices.count)
         for (i, t) in triangles.enumerated() where t.x >= n || t.y >= n || t.z >= n || t.x == t.y || t.y == t.z || t.x == t.z {
             throw ClothProjectError.invalid("\(name) triangle \(i) is out of range or degenerate")
+        }
+        if name == "garment", let i = degenerateTriangles().first {
+            throw ClothProjectError.invalid("garment triangle \(i) has no area")
         }
         try skin.validate(vertexCount: vertices.count, jointCount: jointCount)
     }
@@ -242,6 +256,11 @@ public struct ClothProject: Sendable, Equatable {
                   s.restLocal.count == skeleton.count, s.inverseBind.count == skeleton.count,
                   (s.bodyDeltas + s.garmentDeltas).allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite }) else {
                 throw ClothProjectError.invalid("shape \(s.name) arrays disagree with the project or are not finite")
+            }
+            var shaped = garment
+            shaped.vertices = zip(garment.vertices, s.garmentDeltas).map(+)
+            if let i = shaped.degenerateTriangles().first {
+                throw ClothProjectError.invalid("shape \(s.name) garment triangle \(i) has no area")
             }
         }
         guard pinned.allSatisfy({ Int($0) < garment.vertices.count }), Set(pinned).count == pinned.count else {

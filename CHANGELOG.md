@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- **Training interruption.** Ctrl-C saves the current model and requested checkpoint. A second interrupt exits immediately.
+- **Model compatibility.** Import, evaluation and export check garment identity and the model's input joints together.
+- **Training recovery.** Collapsed garment triangles are rejected, imported degenerate faces are removed and bending uses
+  the shortest angular difference across a hinge. Training detects non-finite loss at the failing step and can resume
+  from the last checkpoint at half the learning rate.
+
 ## 2.0.0 — 2026-12-08
 - **Release:** built through the Xcode project with automatic signing; Developer ID signed, not notarized (first launch:
   System Settings > Privacy & Security > Open Anyway). The `neural-cloth` tool now ships inside the app

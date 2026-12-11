@@ -4232,6 +4232,38 @@
         }
       }
     },
+    "Resume at Half Learning Rate": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume at Half Learning Rate"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習率を半分にして再開"
+          }
+        }
+      }
+    },
+    "lr %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "lr %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "needs_review",
+            "value": "学習率 %@"
+          }
+        }
+      }
+    },
     "That model was trained for a different garment.": {
       "localizations": {
         "ja": {

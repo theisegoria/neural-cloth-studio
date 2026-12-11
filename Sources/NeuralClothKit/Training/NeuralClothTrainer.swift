@@ -16,12 +16,13 @@ public struct TrainingProgress: Sendable, Codable, Equatable {
 }
 
 public enum NeuralClothTrainingError: Error, CustomStringConvertible {
-    case noMetalDevice, mixedFrameRates, nonFinite(Int)
+    case noMetalDevice, mixedFrameRates, nonFinite(Int, checkpoint: URL?, learningRate: Float)
     public var description: String {
         switch self {
         case .noMetalDevice: "No Metal device"
         case .mixedFrameRates: "Dynamic training needs one frame rate across sequences"
-        case .nonFinite(let step): "Loss became non-finite at step \(step)"
+        case .nonFinite(let step, let checkpoint, let rate):
+            "Loss became non-finite at step \(step)" + (checkpoint.map { ". Resume with --resume \($0.path) --lr \(rate / 2)" } ?? "")
         }
     }
 }
@@ -257,7 +258,9 @@ public final class NeuralClothTrainer: @unchecked Sendable {
             let length = graph.squareRoot(with: dot(e, e), name: nil)
             let sine = graph.division(dot(cross(nA, nB), e), length, name: nil), cosine = dot(nA, nB)
             let angle = graph.atan2(withPrimaryTensor: sine, secondaryTensor: cosine, name: nil)
-            let d = sub(angle, r.angle)
+            let delta = sub(angle, r.angle)
+            let d = graph.atan2(withPrimaryTensor: graph.sin(with: delta, name: nil),
+                                secondaryTensor: graph.cos(with: delta, name: nil), name: nil)
             let perHinge = mul(r.hingeWeight, mul(d, d))
             bending = graph.division(sum(perHinge, axes: [0, 1, 2]), frames, name: nil)
         }
@@ -409,7 +412,13 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                       resumeFrom: URL? = nil) throws -> NeuralClothModel {
         if let resumeFrom { try restore(try NeuralClothCheckpoint(contentsOf: resumeFrom)) }
         let c = project.training, reportInterval = max(reportInterval, 1)
-        func save() throws { if let checkpointURL { try checkpoint().write(to: checkpointURL) } }
+        var lastCheckpoint = resumeFrom
+        func save() throws {
+            if let checkpointURL {
+                try checkpoint().write(to: checkpointURL)
+                lastCheckpoint = checkpointURL
+            }
+        }
         for (phase, steps, loss, terms, updates) in [(TrainingPhase.statics, c.staticSteps, staticLoss!, staticTerms, staticUpdates),
                                                       (.dynamics, c.dynamicSteps, dynamicLoss!, dynamicTerms, dynamicUpdates)] {
             // A phase before the saved one is done; the saved one continues after its last completed step.
@@ -426,10 +435,14 @@ public final class NeuralClothTrainer: @unchecked Sendable {
                 let report = step % reportInterval == 0 || step == steps
                 let targets = report ? [loss] + terms : [loss]
                 let out = graph.run(with: queue, feeds: feeds(batches.next()), targetTensors: targets, targetOperations: updates)
+                let currentLoss = read(out[loss]!)[0]
+                guard currentLoss.isFinite else {
+                    throw NeuralClothTrainingError.nonFinite(step, checkpoint: lastCheckpoint, learningRate: c.learningRate)
+                }
                 position = (phase, step)
                 if report {
-                    let values = targets.map { read(out[$0]!)[0] }
-                    guard values.allSatisfy(\.isFinite) else { throw NeuralClothTrainingError.nonFinite(step) }
+                    let values = [currentLoss] + terms.map { read(out[$0]!)[0] }
+                    guard values.allSatisfy(\.isFinite) else { throw NeuralClothTrainingError.nonFinite(step, checkpoint: lastCheckpoint, learningRate: c.learningRate) }
                     let rate = Double(step - reported) / max(Date().timeIntervalSince(clock), 1e-9); clock = Date(); reported = step
                     var p = TrainingProgress(phase: phase, step: step, phaseSteps: steps, loss: values[0], membrane: values[1], bending: values[2],
                                              gravity: values[3], collision: values[4], inertia: values[5], pinning: values[6], stepsPerSecond: rate)

@@ -7,8 +7,9 @@ struct TrainingOverrides: Hashable, Sendable {
     var basisSize: Int?
     var staticSteps: Int?
     var dynamicSteps: Int?
+    var learningRate: Float?
 
-    var isEmpty: Bool { fabric == nil && basisSize == nil && staticSteps == nil && dynamicSteps == nil }
+    var isEmpty: Bool { fabric == nil && basisSize == nil && staticSteps == nil && dynamicSteps == nil && learningRate == nil }
 
     func apply(to project: inout ClothProject) {
         if let fabric {
@@ -19,6 +20,7 @@ struct TrainingOverrides: Hashable, Sendable {
         if let basisSize { project.training.basisSize = basisSize }
         if let staticSteps { project.training.staticSteps = staticSteps }
         if let dynamicSteps { project.training.dynamicSteps = dynamicSteps }
+        if let learningRate { project.training.learningRate = learningRate }
     }
 
     /// "Denim · K 96 · 8,000 + 4,000 steps", or "Project settings".
@@ -30,6 +32,7 @@ struct TrainingOverrides: Hashable, Sendable {
             let s = staticSteps.map { $0.formatted() } ?? "–", d = dynamicSteps.map { $0.formatted() } ?? "–"
             parts.append(String(localized: "\(s) + \(d) steps"))
         }
+        if let learningRate { parts.append(String(localized: "lr \(learningRate.formatted(.number.notation(.scientific)))")) }
         return parts.isEmpty ? String(localized: "Project settings") : parts.joined(separator: " · ")
     }
 }
@@ -72,8 +75,15 @@ struct TrainingJob: Identifiable, Sendable {
     /// The checkpoint this run continues from, when it resumes an earlier one.
     var resumeFrom: URL?
     /// Stopped before its last step, with a checkpoint to continue from.
+    var failed: Bool { if case .failed = state { return true }; return false }
+    var availableCheckpoint: URL? {
+        if FileManager.default.fileExists(atPath: checkpoint.path) { return checkpoint }
+        if let resumeFrom, FileManager.default.fileExists(atPath: resumeFrom.path) { return resumeFrom }
+        return nil
+    }
     var canResume: Bool {
-        (state == .finished || state == .paused) && stepsDone < totalSteps && FileManager.default.fileExists(atPath: checkpoint.path)
+        if failed { return availableCheckpoint != nil }
+        return (state == .finished || state == .paused) && stepsDone < totalSteps && availableCheckpoint != nil
     }
     var isActive: Bool { state == .waiting || state == .running || state == .paused }
 
@@ -159,12 +169,18 @@ extension StudioModel {
 
     /// Continues a stopped job from its checkpoint as a new queue entry (same project, overrides and target).
     /// A paused job resumes in place instead (`resumeQueue`).
-    func resume(_ id: TrainingJob.ID) {
-        guard let job = jobs.first(where: { $0.id == id }), job.canResume else { return }
+    func resume(_ id: TrainingJob.ID, learningRateScale: Float = 1) {
+        guard let job = jobs.first(where: { $0.id == id }), job.canResume, let checkpoint = job.availableCheckpoint else { return }
         if job.state == .paused { resumeQueue(); return }
-        var next = TrainingJob(documentID: job.documentID, name: job.name, baseProject: job.baseProject, overrides: job.overrides,
+        var overrides = job.overrides
+        if learningRateScale != 1 {
+            let rate = job.project.training.learningRate * learningRateScale
+            guard rate > 0, rate < 1 else { return }
+            overrides.learningRate = rate
+        }
+        var next = TrainingJob(documentID: job.documentID, name: job.name, baseProject: job.baseProject, overrides: overrides,
                                appliesToDocument: job.appliesToDocument, checkpoint: newCheckpointURL())
-        next.resumeFrom = job.checkpoint
+        next.resumeFrom = checkpoint
         next.progress = job.progress; next.history = job.history; next.elapsed = job.elapsed
         jobs.append(next)
         runNextJob()

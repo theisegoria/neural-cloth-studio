@@ -148,6 +148,26 @@ func fakeRunner(stepTime: Duration = .milliseconds(2), fail: Bool = false) -> Tr
         #expect(sounds.played == [.trainingStarted, .queueComplete])
     }
 
+    @Test func failedJobResumesAtHalfLearningRate() async throws {
+        let runner = TrainingRunner { _, checkpoint, _, _, _ in
+            try Data("25".utf8).write(to: checkpoint)
+            throw ClothProjectError.invalid("the fake trainer failed")
+        }
+        let studio = studio(RecordingSounds(), runner: runner)
+        demo(studio)
+        studio.startTraining()
+        try await eventually { !studio.isTraining && studio.jobs.first?.failed == true }
+        let failed = try #require(studio.jobs.first)
+        #expect(failed.canResume)
+        studio.queuePaused = true
+        studio.resume(failed.id, learningRateScale: 0.5)
+        let resumed = try #require(studio.jobs.last)
+        #expect(resumed.id != failed.id)
+        #expect(resumed.state == .waiting)
+        #expect(resumed.resumeFrom == failed.checkpoint)
+        #expect(resumed.overrides.learningRate == failed.project.training.learningRate / 2)
+    }
+
     @Test func failurePlaysTrainingFailedAndOffersTheCheck() async throws {
         let sounds = RecordingSounds(), studio = studio(sounds, runner: fakeRunner(fail: true))
         demo(studio)

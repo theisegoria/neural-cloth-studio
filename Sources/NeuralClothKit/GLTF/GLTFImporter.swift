@@ -281,7 +281,7 @@ public enum GLTFImporter {
         let bodySkinMap = jointNodes.map { jointIndex[$0]! }
         var body = try read(options.body, skinMap: bodySkinMap)
         normaliseWeights(&body, notes: &notes, what: "body")
-        body = weld(body)
+        body = weld(body, name: "body", notes: &notes)
         // Contact normals follow the body's face winding: a body wound inward would pull the garment inside it.
         let bodyWinding = MeshWinding.oriented(body.triangles, positions: body.positions)
         body.triangles = bodyWinding.triangles
@@ -318,7 +318,7 @@ public enum GLTFImporter {
             transferWeights(to: &garment, from: body, skinning: restSkinning)
             notes.append("The garment's skin weights were transferred from the nearest body surface.")
         }
-        garment = weld(garment)
+        garment = weld(garment, name: "garment", notes: &notes)
         // Garment winding changes no energy, but mixed winding shades badly: make it consistent, never turn it inside out.
         let garmentWinding = MeshWinding.oriented(garment.triangles, positions: garment.positions, outward: false)
         garment.triangles = garmentWinding.triangles
@@ -429,7 +429,7 @@ public enum GLTFImporter {
 
     /// Merges vertices at the same position (glTF splits them at UV and normal seams), drops
     /// degenerate and repeated triangles and vertices no triangle uses.
-    private static func weld(_ m: MeshData) -> MeshData {
+    private static func weld(_ m: MeshData, name: String, notes: inout [String]) -> MeshData {
         let tolerance: Float = 1e-6
         var keyToIndex: [SIMD3<Int64>: UInt32] = [:], remap = [UInt32](repeating: 0, count: m.positions.count)
         var out = MeshData()
@@ -445,14 +445,16 @@ public enum GLTFImporter {
                 if !m.joints.isEmpty { out.joints.append(m.joints[i]); out.weights.append(m.weights[i]) }
             }
         }
+        var removed = 0
         var seen = Set<SIMD3<UInt32>>()
         for t in m.triangles {
             let r = SIMD3(remap[Int(t.x)], remap[Int(t.y)], remap[Int(t.z)])
-            guard r.x != r.y, r.y != r.z, r.x != r.z else { continue }
+            if SurfaceMesh.hasNoArea(r, positions: out.positions) { removed += 1; continue }
             let sorted = [r.x, r.y, r.z].sorted()
             guard seen.insert(SIMD3(sorted[0], sorted[1], sorted[2])).inserted else { continue }
             out.triangles.append(r)
         }
+        if removed > 0 { notes.append("\(removed) degenerate \(name) triangles were removed.") }
         // Compact away unused vertices.
         var used = [Bool](repeating: false, count: out.positions.count)
         for t in out.triangles { used[Int(t.x)] = true; used[Int(t.y)] = true; used[Int(t.z)] = true }

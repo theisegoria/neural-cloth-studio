@@ -51,6 +51,12 @@ public struct GarmentCheck: Sendable, Equatable, Codable {
         }
 
         check.bodyWinding = MeshWinding.oriented(project.body.triangles, positions: project.body.vertices).report
+        let degenerate = project.body.degenerateTriangles().count
+        if degenerate > 0 {
+            add("body-degenerate", .warning, "Some body triangles have no area",
+                "\(degenerate) body triangles cannot supply reliable collision normals.",
+                "Remove degenerate faces in the source mesh and re-import the body.")
+        }
         let body = check.bodyWinding
         if body.invertedTriangles * 2 > body.triangles {
             add("body-winding", .error, "The body is inside out",

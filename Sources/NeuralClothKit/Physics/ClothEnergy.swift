@@ -17,12 +17,13 @@ public struct ClothRest: Sendable {
     public init(project: ClothProject) {
         let p = project.garment.vertices, tris = project.garment.triangles
         var inv: [SIMD4<Float>] = [], area: [Float] = []
-        for t in tris {
+        for (i, t) in tris.enumerated() {
             let x0 = p[Int(t.x)], e1 = p[Int(t.y)] - x0, e2 = p[Int(t.z)] - x0
             let u = simd_normalize(e1), n = simd_normalize(simd_cross(e1, e2)), v = simd_cross(n, u)
             // Rest edges in the triangle frame: columns (|e1|, 0) and (e2.u, e2.v).
             let a = simd_length(e1), b: Float = 0, c = simd_dot(e2, u), d = simd_dot(e2, v)
             let det = a * d - b * c
+            precondition(det > 0, "garment triangle \(i) has no area")
             inv.append(SIMD4(d / det, -b / det, -c / det, a / det))
             area.append(0.5 * abs(det))
         }
@@ -84,7 +85,8 @@ public enum ClothEnergy {
             t.membrane += Double(rest.restArea[i] * (mu * trace2 + 0.5 * lambda * trace * trace))
         }
         for (k, h) in rest.hinges.enumerated() {
-            let d = dihedral(p, h) - rest.restAngle[k]
+            let delta = dihedral(p, h) - rest.restAngle[k]
+            let d = atan2(sin(delta), cos(delta))
             t.bending += Double(mat.bendingStiffness * rest.hingeWeight[k] * d * d)
         }
         for (v, x) in p.enumerated() { t.gravity -= Double(rest.vertexMass[v] * simd_dot(mat.gravity, x)) }

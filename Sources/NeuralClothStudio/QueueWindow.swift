@@ -96,7 +96,9 @@ struct QueueWindow: View {
         if job.state == .finished {
             Button("Open Result as Project") { studio.openResult(job.id) }
         }
-        if job.canResume {
+        if job.failed && job.canResume {
+            Button("Resume at Half Learning Rate") { studio.resume(job.id, learningRateScale: 0.5) }
+        } else if job.canResume {
             Button("Resume Training") { studio.resume(job.id) }
         }
         if job.state == .waiting {
@@ -173,6 +175,10 @@ struct JobRow: View {
                             .glassButton().controlSize(.small)
                             .help("Open the result as a new project")
                     }
+                }
+                if job.failed && job.canResume {
+                    Button("Resume at Half Learning Rate") { studio.resume(job.id, learningRateScale: 0.5) }
+                        .glassButton().controlSize(.small)
                 }
                 if job.state == .running {
                     HStack(spacing: Theme.Space.tight) {

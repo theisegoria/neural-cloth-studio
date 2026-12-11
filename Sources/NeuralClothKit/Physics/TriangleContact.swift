@@ -70,7 +70,7 @@ public struct TriangleContactTopology: Sendable {
 }
 
 /// Exact closest-point triangle BVH. Collision normals come from the contacted face,
-/// not a nearest vertex; degenerate triangles are excluded by project validation.
+/// with edge and vertex pseudonormals. Collapsed body faces contribute no normal.
 public struct TriangleContactSearch: Sendable {
     public struct Contact: Sendable { public let point: SIMD3<Float>; public let normal: SIMD3<Float>; public let triangle: Int }
     private let topology: TriangleContactTopology
@@ -97,7 +97,9 @@ public struct TriangleContactSearch: Sendable {
         for (f, t) in triangles.enumerated() {
             // SIMD lanes, not an array: no allocation per triangle on this per-frame path.
             let indices = SIMD3<Int>(Int(t.x), Int(t.y), Int(t.z)), a = positions[Int(t.x)], b = positions[Int(t.y)], c = positions[Int(t.z)]
-            let normal = simd_normalize(simd_cross(b - a, c - a))
+            let cross = simd_cross(b - a, c - a)
+            guard simd_length_squared(cross) > 0 else { continue }
+            let normal = simd_normalize(cross)
             for k in 0..<3 {
                 let i = indices[k], j = indices[(k + 1) % 3], l = indices[(k + 2) % 3]
                 let u = simd_normalize(positions[j] - positions[i]), v = simd_normalize(positions[l] - positions[i])
@@ -162,16 +164,28 @@ public struct TriangleContactSearch: Sendable {
     // nearest point lies on an edge/vertex. An arbitrary incident face does not.
     private func contactNormal(_ point: SIMD3<Float>, _ face: Int) -> SIMD3<Float> {
         let t = topology.triangles[face], ids = SIMD3<Int>(Int(t.x), Int(t.y), Int(t.z))
-        for k in 0..<3 where simd_distance_squared(point, positions[ids[k]]) < 1e-12 { return simd_normalize(vertexNormals[Int(topology.canonical[ids[k]])]) }
+        let cross = simd_cross(positions[ids[1]] - positions[ids[0]], positions[ids[2]] - positions[ids[0]])
+        let faceNormal = simd_length_squared(cross) > 0 ? simd_normalize(cross) : .zero
+        func normal(_ v: SIMD3<Float>) -> SIMD3<Float> { simd_length_squared(v) > 0 ? simd_normalize(v) : faceNormal }
+        for k in 0..<3 where simd_distance_squared(point, positions[ids[k]]) < 1e-12 { return normal(vertexNormals[Int(topology.canonical[ids[k]])]) }
         for k in 0..<3 {
             let i = ids[k], j = ids[(k + 1) % 3], a = positions[i], b = positions[j], edge = b - a
+            guard simd_length_squared(edge) > 0 else { continue }
             let u = max(0, min(1, simd_dot(point - a, edge) / simd_length_squared(edge)))
-            if simd_distance_squared(point, a + edge * u) < 1e-12 { return simd_normalize(edgeNormals[Int(topology.cornerEdge[3 * face + k])]) }
+            if simd_distance_squared(point, a + edge * u) < 1e-12 { return normal(edgeNormals[Int(topology.cornerEdge[3 * face + k])]) }
         }
-        return simd_normalize(simd_cross(positions[ids[1]] - positions[ids[0]], positions[ids[2]] - positions[ids[0]]))
+        return faceNormal
     }
     private static func closest(_ p: SIMD3<Float>,_ a: SIMD3<Float>,_ b: SIMD3<Float>,_ c: SIMD3<Float>) -> SIMD3<Float> {
         let ab=b-a, ac=c-a, ap=p-a, d1=simd_dot(ab,ap), d2=simd_dot(ac,ap)
+        if simd_length_squared(simd_cross(ab, ac)) == 0 {
+            // A collapsed triangle is the segment between its farthest endpoints.
+            let bc = c - b
+            let (start, edge) = simd_length_squared(ab) >= max(simd_length_squared(ac), simd_length_squared(bc))
+                ? (a, ab) : simd_length_squared(ac) >= simd_length_squared(bc) ? (a, ac) : (b, bc)
+            let length2 = simd_length_squared(edge)
+            return length2 > 0 ? start + edge * max(0, min(1, simd_dot(p-start, edge)/length2)) : start
+        }
         if d1<=0 && d2<=0 { return a }
         let bp=p-b, d3=simd_dot(ab,bp), d4=simd_dot(ac,bp)
         if d3>=0 && d4<=d3 { return b }
