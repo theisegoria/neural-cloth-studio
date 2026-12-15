@@ -8,7 +8,7 @@ import Foundation
 /// server never replaces or deletes a file.
 public final class NeuralClothMCPServer: Sendable {
     public static let protocolVersion = "2025-06-18"
-    public static let serverVersion = "2.0.0"
+    public static let serverVersion = "2.1.0"
     public let root: URL
 
     public init(root: URL) throws {

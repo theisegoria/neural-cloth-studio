@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 candidate (unreleased)
 - **Training interruption.** Ctrl-C saves the current model and requested checkpoint. A second interrupt exits immediately.
 - **Model compatibility.** Import, evaluation and export check garment identity and the model's input joints together.
 - **Training recovery.** Collapsed garment triangles are rejected, imported degenerate faces are removed and bending uses

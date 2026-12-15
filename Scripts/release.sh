@@ -14,7 +14,23 @@ DESTINATION_KIND=upload; (( SIGNED_ONLY )) && DESTINATION_KIND=export
 VERSION=$(sed -nE 's/^ *MARKETING_VERSION: *([0-9.]+).*/\1/p' project.yml | head -1)
 OUT=build/release; STAGE="$OUT/stage"; NAME="NeuralClothStudio-$VERSION-macOS"
 ARCHIVE="$OUT/Neural Cloth Studio.xcarchive"
-rm -rf "$OUT"; mkdir -p "$STAGE"
+# Exercise both SwiftPM test targets, including the Metal tests, before submitting anything.
+[[ $(df -Pk . | awk 'END { print $4 }') -ge 39062500 ]] || { echo "Release requires 40 GB free." >&2; exit 1; }
+mkdir -p build
+swift build --product neural-cloth
+swift test --no-parallel >build/cloth-release-tests.log 2>&1 || { tail -40 build/cloth-release-tests.log; exit 1; }
+grep -Eq 'Test run with [1-9][0-9]* tests .*passed' build/cloth-release-tests.log || { echo "Missing Swift Testing results." >&2; exit 1; }
+# The developer-only timing benchmark requires a separately supplied project.
+if grep -E '(Test|Suite) .* skipped' build/cloth-release-tests.log | grep -vF 'trainingInputTiming' >/dev/null; then
+  echo "Review skipped release tests in build/cloth-release-tests.log" >&2
+  exit 1
+fi
+if [[ -e "$OUT" ]]; then
+  OUT="$(mktemp -d build/release.XXXXXXXX)"
+  STAGE="$OUT/stage"
+  ARCHIVE="$OUT/Neural Cloth Studio.xcarchive"
+fi
+mkdir -p "$STAGE"
 
 xcodegen generate --quiet
 xcodebuild -project "Neural Cloth Studio.xcodeproj" -scheme "Neural Cloth Studio" -configuration Release \
